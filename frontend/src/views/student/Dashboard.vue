@@ -14,7 +14,7 @@
       </div>
       <div class="hero-actions">
         <button class="h-btn primary" @click="$router.push('/student/practice')">开始今日练习</button>
-        <button class="h-btn ghost" @click="$router.push('/student/chat')">向 AI 提问</button>
+        <button class="h-btn ghost" @click="openQuickAssistant">30 秒解题</button>
       </div>
       <!-- 横幅内嵌数据带 -->
       <div class="hero-band">
@@ -26,6 +26,39 @@
         <i class="hb-sep"></i>
         <div class="hb-item"><strong>{{ weakConcepts.length }}</strong><span>待巩固概念</span></div>
       </div>
+    </section>
+
+    <!-- 今日快速任务：从真实练习记录和已发布题库生成，一键直达对应内容 -->
+    <section class="today-tasks" aria-labelledby="today-task-title">
+      <header class="task-header">
+        <div>
+          <h3 id="today-task-title">今日快速任务</h3>
+          <p>从最短任务开始，约 10 分钟完成一轮巩固</p>
+        </div>
+        <span class="task-summary">4 项小任务 · 即点即练</span>
+      </header>
+      <div v-if="tasksLoading" class="task-grid" aria-label="正在生成今日任务">
+        <el-skeleton v-for="i in 4" :key="i" animated class="task-skeleton">
+          <template #template><el-skeleton-item variant="rect" style="height:168px;border-radius:16px" /></template>
+        </el-skeleton>
+      </div>
+      <template v-else>
+        <div v-if="tasksError" class="task-error">
+          <span>{{ tasksError }}</span><el-button size="small" text type="primary" @click="loadTodayTasks">重新加载</el-button>
+        </div>
+        <div class="task-grid">
+          <button v-for="task in todayTasks" :key="task.id" type="button" class="task-card" :class="`task-${task.id}`" @click="openTask(task)">
+            <span class="task-top">
+              <span class="task-icon"><el-icon :size="20"><component :is="task.icon" /></el-icon></span>
+              <span class="task-time">{{ task.time }}</span>
+            </span>
+            <span class="task-label">{{ task.label }}</span>
+            <strong class="task-title">{{ task.title }}</strong>
+            <span class="task-desc">{{ task.desc }}</span>
+            <span class="task-action">{{ task.action }}<el-icon><ArrowRight /></el-icon></span>
+          </button>
+        </div>
+      </template>
     </section>
 
     <!-- Bento 网格 -->
@@ -86,10 +119,12 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { ChatDotRound, Share, EditPen, User } from '@element-plus/icons-vue'
+import { ChatDotRound, Share, EditPen, User, Timer, RefreshLeft, Aim, Reading, ArrowRight } from '@element-plus/icons-vue'
 import api from '../../api'
 
+const router = useRouter()
 const realName = ref(localStorage.getItem('realName') || '')
 const barRef = ref(null)
 const records = ref([])
@@ -97,6 +132,10 @@ const bySubject = ref([])
 const recent = ref([])
 const sessionCount = ref(0)
 const mastery = ref({})
+const quickQuestions = ref([])
+const compositeQuestions = ref([])
+const tasksLoading = ref(true)
+const tasksError = ref('')
 let bar = null
 
 const hour = new Date().getHours()
@@ -126,6 +165,103 @@ const weakConcepts = computed(() => Object.entries(mastery.value)
   .filter(c => c.value < 0.6)
   .sort((a, b) => a.value - b.value)
   .slice(0, 5))
+
+function isYesterday(value) {
+  const date = new Date(String(value || '').replace(' ', 'T'))
+  if (isNaN(date)) return false
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  const key = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+  return key(date) === key(yesterday)
+}
+
+const wrongEntries = computed(() => records.value.flatMap(record => {
+  try {
+    const details = typeof record.detail === 'string' ? JSON.parse(record.detail || '[]') : record.detail
+    if (!Array.isArray(details)) return []
+    return details.filter(item => !item.correct && item.questionId).map(item => ({
+      ...item,
+      subject: record.subject,
+      createTime: record.createTime,
+      yesterday: isYesterday(record.createTime)
+    }))
+  } catch { return [] }
+}))
+const wrongTask = computed(() => wrongEntries.value.find(item => item.yesterday) || wrongEntries.value[0] || null)
+const preferredSubject = computed(() => wrongTask.value?.subject || recent.value[0]?.subject || '化学')
+
+const todayTasks = computed(() => {
+  const quick = quickQuestions.value[0]
+  const composite = compositeQuestions.value[0]
+  const subQuestion = composite?.questions?.[0]
+  const wrong = wrongTask.value
+  const weak = weakConcepts.value[0]
+  return [
+    {
+      id: 'quick', icon: Timer, label: '3 分钟快速练习', time: '约 3 分钟',
+      title: quick?.title || '快速练习待发布',
+      desc: quick ? `${quick.subject} · ${quick.concept}` : '进入后可切换学科查看已发布题目',
+      action: quick ? '立即开始' : '查看练习',
+      to: { path: '/student/practice', query: { mode: 'quick', subject: quick?.subject || preferredSubject.value, ...(quick ? { questionId: quick.id } : {}) } }
+    },
+    {
+      id: 'wrong', icon: RefreshLeft, label: wrong?.yesterday ? '昨日错题' : '最近错题', time: '约 2 分钟',
+      title: wrong?.content || '当前没有待重练错题',
+      desc: wrong ? `${wrong.subject} · 上次答案：${wrong.userAnswer || '未作答'}` : '完成一次普通练习，系统会自动归集错题',
+      action: wrong ? '重练这一题' : '去完成练习',
+      to: { path: '/student/practice', query: { mode: 'normal', subject: wrong?.subject || preferredSubject.value, ...(wrong ? { questionId: wrong.questionId } : {}) } }
+    },
+    {
+      id: 'weak', icon: Aim, label: '待巩固知识点', time: '约 2 分钟',
+      title: weak?.name || '暂未发现明显薄弱点',
+      desc: weak ? `当前掌握度 ${Math.round(weak.value * 100)}% · 查看上下游关联` : '保持良好状态，可以继续探索知识图谱',
+      action: '查看知识图谱',
+      to: { path: '/student/graph', query: weak ? { concept: weak.name } : {} }
+    },
+    {
+      id: 'composite', icon: Reading, label: '综合大题小问', time: '约 3 分钟',
+      title: subQuestion?.title || '综合大题待发布',
+      desc: composite ? `${composite.title} · 第 1 问` : '进入后可切换学科查看已发布题组',
+      action: subQuestion ? '开始这一问' : '查看题组',
+      to: { path: '/student/practice', query: { mode: 'composite', subject: composite?.subject || preferredSubject.value, ...(composite ? { questionId: composite.id } : {}) } }
+    }
+  ]
+})
+
+function openTask(task) { router.push(task.to) }
+function openQuickAssistant() { window.dispatchEvent(new CustomEvent('open-quick-solve')) }
+
+async function loadTodayTasks() {
+  tasksLoading.value = true
+  tasksError.value = ''
+  const candidates = [...new Set([
+    preferredSubject.value,
+    '化学',
+    ...recent.value.map(item => item.subject),
+    ...['语文', '数学', '英语', '物理', '生物', '政治', '历史', '地理']
+  ].filter(Boolean))]
+
+  async function firstAvailable(kind) {
+    let failed = false
+    for (const subject of candidates) {
+      try {
+        const res = kind === 'quick'
+          ? await api.get('/unified-question/published', { params: { mode: 'QUICK', subject } })
+          : await api.get('/composite/published', { params: { subject } })
+        if (res.data?.length) return { rows: res.data, failed }
+      } catch { failed = true }
+    }
+    return { rows: [], failed }
+  }
+
+  const [quick, composite] = await Promise.all([firstAvailable('quick'), firstAvailable('composite')])
+  quickQuestions.value = quick.rows
+  compositeQuestions.value = composite.rows
+  if (quick.failed || composite.failed) {
+    tasksError.value = '部分题库任务暂时未加载，可重新加载或直接进入练习。'
+  }
+  tasksLoading.value = false
+}
 
 const barColor = v => v >= 0.5 ? '#ff9a4d' : '#f5679a'
 
@@ -172,6 +308,7 @@ onMounted(async () => {
   sessionCount.value = sess.data.length
   try { mastery.value = JSON.parse(radar.data.conceptMastery || '{}') } catch { mastery.value = {} }
   renderBar()
+  await loadTodayTasks()
   window.addEventListener('resize', () => bar && bar.resize())
 })
 
@@ -223,6 +360,35 @@ onBeforeUnmount(() => bar && bar.dispose())
 .hb-item strong { font-size: 21px; }
 .hb-item span { font-size: 11.5px; opacity: .72; margin-top: 2px; }
 .hb-sep { width: 1px; height: 26px; background: rgba(255,255,255,.18); }
+
+/* 今日快速任务 */
+.today-tasks { padding: 4px 0; }
+.task-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.task-header h3 { margin: 0; color: var(--ink); font-size: 19px; letter-spacing: .3px; }
+.task-header p { margin: 5px 0 0; color: var(--ink-3); font-size: 13px; }
+.task-summary { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; background: #eaf1ff; color: #416dcc; font-size: 12px; font-weight: 600; }
+.task-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.task-skeleton { min-width: 0; }
+.task-card {
+  min-width: 0; min-height: 184px; display: flex; flex-direction: column; align-items: stretch;
+  padding: 17px 18px 15px; border: 1px solid #e3e9f3; border-radius: 16px;
+  background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  box-shadow: 0 3px 14px rgba(65,85,140,.06); transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+.task-card:hover { transform: translateY(-3px); border-color: #a9bdf0; box-shadow: 0 10px 26px rgba(65,85,140,.12); }
+.task-card:focus-visible { outline: 3px solid rgba(74,125,255,.3); outline-offset: 3px; }
+.task-card:active { transform: translateY(-1px); }
+.task-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.task-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; background: #edf3ff; color: #4a73cf; }
+.task-wrong .task-icon { background: #fff1f1; color: #c76670; }
+.task-weak .task-icon { background: #fff5e9; color: #bd773d; }
+.task-composite .task-icon { background: #eaf7f2; color: #34836c; }
+.task-time { color: var(--ink-3); font-size: 11px; }
+.task-label { margin-bottom: 5px; color: var(--ink-3); font-size: 11.5px; }
+.task-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink); font-size: 14.5px; line-height: 1.6; }
+.task-desc { overflow: hidden; margin-top: 5px; color: var(--ink-3); font-size: 11.5px; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
+.task-action { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 12px; color: #416dcc; font-size: 12.5px; font-weight: 600; }
+.task-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; color: #a56837; font-size: 12px; }
 
 /* Bento 网格 */
 .bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
@@ -289,10 +455,19 @@ onBeforeUnmount(() => bar && bar.dispose())
 .f-text b { color: var(--ink); }
 .f-time { font-size: 12px; color: var(--ink-3); }
 
+@media (max-width: 1200px) {
+  .task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1100px) {
   .span7, .span5 { grid-column: span 12; }
   .hero-actions { position: static; margin-top: 16px; }
   .me-hero { padding-bottom: 20px; }
   .hero-band { margin: 22px -34px -20px; }
+}
+@media (max-width: 600px) {
+  .task-header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .task-grid { grid-template-columns: 1fr; }
+  .task-card { min-height: 176px; }
+  .hero-band { gap: 14px; flex-wrap: wrap; }
 }
 </style>

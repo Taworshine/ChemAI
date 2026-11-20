@@ -141,6 +141,7 @@
         </router-view>
       </el-main>
     </el-container>
+    <QuickSolveAssistant v-if="role === 'STUDENT'" />
   </el-container>
 </template>
 
@@ -151,6 +152,7 @@ import { Monitor, Share, Collection, Notebook, FolderOpened, DataAnalysis, Docum
          ChatDotRound, EditPen, User, SwitchButton, ArrowRight, ArrowDown,
          UploadFilled, Finished, TrendCharts, QuestionFilled } from '@element-plus/icons-vue'
 import api from '../api'
+import QuickSolveAssistant from '../components/QuickSolveAssistant.vue'
 
 const router = useRouter()
 const role = ref(localStorage.getItem('role'))
@@ -286,4 +288,11 @@ async function logout() {
 .uc-role { font-size: 11px; color: var(--ink-3); }
 @media (max-width: 720px) { .today { display: none; } .uc-name { display: none; } }
 .content { padding: 22px 26px; overflow-y: auto; }
+@media (max-width: 720px) {
+  /* 小屏优先保证学习内容完整可用，避免固定侧栏挤压练习区。 */
+  .side { display: none; }
+  .shell > .el-container { width: 100%; min-width: 0; }
+  .topbar { padding: 0 14px; }
+  .content { padding: 16px 12px 82px; overflow-x: hidden; }
+}
 </style>

@@ -44,30 +44,31 @@ MODEL = os.getenv("LLM_MODEL") or os.getenv("DEEPSEEK_MODEL") or _DEFAULT_MODEL
 USE_LLM = bool(API_KEY)
 
 
-def _client():
+def _client(timeout: int = 150):
     from openai import OpenAI
     # 本环境 openai SDK 默认连接的认证头会被网关异常拒绝（401），
     # 显式传入 httpx2.Client 后正常——这里固定显式构造。
-    # timeout 给足：reasoning 模型思考耗时长，太短会被掐断
+    # 长对话/文档抽取使用默认 150 秒；快速答疑可单独缩短等待时间。
     try:
         import httpx2 as httpx
-        http = httpx.Client(timeout=150)
-        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=150, http_client=http)
+        http = httpx.Client(timeout=timeout)
+        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=timeout, http_client=http)
     except ImportError:
-        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=150)
+        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=timeout)
 
 
-def chat_completion(prompt: str, max_tokens: int = 2000) -> str:
-    """调用 LLM 生成文本；429 限流时退避重试，其余失败返回 None 交给引导引擎。
-    max_tokens 需给 reasoning 模型留出思考空间，否则会 empty content。"""
+def chat_completion(prompt: str, max_tokens: int = 2000, timeout: int = 150,
+                    retry_waits=((0, 0), (1, 6), (2, 15))) -> str:
+    """调用 LLM 生成文本；默认在限流时退避重试，失败返回 None 交给调用方兜底。
+    max_tokens 需给 reasoning 模型留出思考空间；快速场景可自定义超时和重试策略。"""
     if not USE_LLM:
         return None
     last_err = None
-    for attempt, wait in ((0, 0), (1, 6), (2, 15)):  # 免费档 RPM 很低，限流时等待重试
+    for _, wait in retry_waits:
         if wait:
             time.sleep(wait)
         try:
-            resp = _client().chat.completions.create(
+            resp = _client(timeout).chat.completions.create(
                 model=MODEL,
                 messages=[{"role": "system", "content": "你是苏格拉底式教学助手，只输出要求内容。"},
                           {"role": "user", "content": prompt}],

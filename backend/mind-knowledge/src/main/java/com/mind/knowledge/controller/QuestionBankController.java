@@ -37,6 +37,8 @@ public class QuestionBankController {
         if (keyword != null && !keyword.isEmpty()) {
             qw.and(w -> w.like("content", keyword).or().like("concept_name", keyword));
         }
+        // 综合大题有独立管理入口，避免原题库页面展示结构化 JSON。
+        qw.notLikeRight("question_type", "综合大题");
         qw.orderByDesc("id");
         return Result.ok(questionBankMapper.selectList(qw));
     }

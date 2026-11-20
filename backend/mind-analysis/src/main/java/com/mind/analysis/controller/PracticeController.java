@@ -32,10 +32,19 @@ public class PracticeController {
     /** 随机抽题（不返回答案） */
     @GetMapping("/questions")
     public Result<List<Map<String, Object>>> questions(@RequestParam String subject,
-                                                       @RequestParam(defaultValue = "5") int count) {
-        List<QuestionBank> all = questionBankMapper.selectList(
-                new QueryWrapper<QuestionBank>().eq("subject", subject));
-        Collections.shuffle(all);
+                                                       @RequestParam(defaultValue = "5") int count,
+                                                       @RequestParam(required = false) Long questionId) {
+        QueryWrapper<QuestionBank> query = new QueryWrapper<QuestionBank>()
+                .eq("subject", subject)
+                // 其他练习模式使用各自发布接口；普通草稿和停用题也不能进入抽题池。
+                .notLikeRight("question_type", "综合大题")
+                .notLikeRight("question_type", "关联填空")
+                .notLikeRight("question_type", "快速练习")
+                .notLikeRight("question_type", "普通练习_");
+        // 首页错题任务可指定原题重练；普通练习仍保持随机抽题。
+        if (questionId != null) query.eq("id", questionId);
+        List<QuestionBank> all = questionBankMapper.selectList(query);
+        if (questionId == null) Collections.shuffle(all);
         List<Map<String, Object>> result = all.stream().limit(count).map(q -> {
             Map<String, Object> m = new HashMap<>();
             m.put("id", q.getId());
