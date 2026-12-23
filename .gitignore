@@ -1,0 +1,46 @@
+# ===== 依赖与构建产物 =====
+node_modules/
+frontend/dist/
+backend/**/target/
+*.jar.original
+
+# ===== Python 虚拟环境与缓存 =====
+ai-service/venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ===== 密钥与环境配置（绝不上传）=====
+.env
+*.pem
+*.key
+
+# ===== 运行时数据 =====
+uploads/
+*.log
+ai-service/_llm.log
+ai-service/_*.json
+
+# ===== 系统与编辑器垃圾 =====
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+*.iml
+
+# ===== 临时文件 =====
+*.tmp
+*.bak
+*_tmp.bat
+
+# ===== 移动端与后台管理构建产物 =====
+mobile-app/dist/
+admin-console/dist/
+
+# ===== 本地参考克隆 =====
+ChemAI/
+
+# ===== 私有数据库备份（仅私下分享，不上传）=====
+database-tools/*.sql
+database-tools/*.dump
+team-database-package/
