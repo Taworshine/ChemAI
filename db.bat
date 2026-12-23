@@ -20,10 +20,10 @@ echo [db.bat] usage: echo ^<query^> ^| db.bat mysql^|neo4j
 exit /b 1
 
 :MYSQL
-"%MYSQL%" -u root -ppsxngS4 --default-character-set=utf8mb4 mind_empower
+"%MYSQL%" -u root -pCHANGE_ME_MYSQL_PASSWORD --default-character-set=utf8mb4 mind_empower
 exit /b 0
 
 :NEO4J
 set "NEO4J_HOME=E:\neo4j\neo4j-community-5.26.9\neo4j-community-5.26.9"
-powershell -NoProfile -Command "$enc = New-Object System.Text.UTF8Encoding($false); [Console]::InputEncoding = $enc; [Console]::OutputEncoding = $enc; $OutputEncoding = $enc; $q = [Console]::In.ReadToEnd(); $q = $q.TrimStart([char]0xFEFF); $q | & 'E:\Java\Java 17\bin\java.exe' '-classpath' '%NEO4J_HOME%\etc;%NEO4J_HOME%\lib\*' '-Dapp.name=cypher-shell' '-Dapp.repo=%NEO4J_HOME%\lib' '-Dapp.home=%NEO4J_HOME%' '-Dbasedir=%NEO4J_HOME%' '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' '-Dstderr.encoding=UTF-8' 'org.neo4j.shell.startup.CypherShellBoot' '-u' 'neo4j' '-p' 'ppsxngS4' '--format' 'plain'"
+powershell -NoProfile -Command "$enc = New-Object System.Text.UTF8Encoding($false); [Console]::InputEncoding = $enc; [Console]::OutputEncoding = $enc; $OutputEncoding = $enc; $q = [Console]::In.ReadToEnd(); $q = $q.TrimStart([char]0xFEFF); $q | & 'E:\Java\Java 17\bin\java.exe' '-classpath' '%NEO4J_HOME%\etc;%NEO4J_HOME%\lib\*' '-Dapp.name=cypher-shell' '-Dapp.repo=%NEO4J_HOME%\lib' '-Dapp.home=%NEO4J_HOME%' '-Dbasedir=%NEO4J_HOME%' '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' '-Dstderr.encoding=UTF-8' 'org.neo4j.shell.startup.CypherShellBoot' '-u' 'neo4j' '-p' 'CHANGE_ME_PASSWORD' '--format' 'plain'"
 exit /b 0
