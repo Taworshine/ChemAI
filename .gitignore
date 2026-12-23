@@ -39,3 +39,8 @@ admin-console/dist/
 
 # ===== 本地参考克隆 =====
 ChemAI/
+
+# ===== 私有数据库备份（仅私下分享，不上传）=====
+database-tools/*.sql
+database-tools/*.dump
+team-database-package/
