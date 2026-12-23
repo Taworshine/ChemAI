@@ -16,7 +16,7 @@ spring:
     uri: bolt://localhost:7687
     authentication:
       username: neo4j
-      password: VerifyOnly123!
+      password: CHANGE_ME_NEO4J_PASSWORD
   servlet:
     multipart:
       max-file-size: 50MB

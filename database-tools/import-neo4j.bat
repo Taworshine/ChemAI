@@ -16,7 +16,7 @@ set "NEO4J_ADMIN=%NEO4J_HOME%\bin\neo4j-admin.bat"
 
 if not exist "%NEO4J_ADMIN%" (
     echo [错误] 找不到 %NEO4J_ADMIN%
-    echo 用法：%~nx0 "E:\neo4j\neo4j-community-5.26.9\neo4j-community-5.26.9"
+    echo 用法：%~nx0 "E:\neo4j\neo4j-community-5.8.0"
     pause
     exit /b 1
 )
@@ -40,7 +40,7 @@ if /i not "%CONFIRM%"=="YES" (
 
 "%NEO4J_ADMIN%" database load neo4j "--from-path=%~dp0" --overwrite-destination=true
 if errorlevel 1 (
-    echo [失败] Neo4j 导入未完成，请确认数据库已停止，并使用兼容的 Neo4j 5.26 版本。
+    echo [失败] Neo4j 导入未完成，请确认数据库已停止，并使用兼容的 Neo4j 5.8.0 版本。
     pause
     exit /b 1
 )

@@ -10,7 +10,7 @@
 |---|---|
 | Java 后端 (8080) | Java 17 + Spring Boot 3.2 + Maven 多模块 + MyBatis-Plus + Sa-Token + Neo4j Java Driver |
 | Python AI 服务 (8000) | Python 3.12+ + FastAPI + pdfplumber / python-docx + DeepSeek API |
-| 数据库 | MySQL 8.0（业务数据，库名 `mind_empower`）、Neo4j 5.26 Community（知识图谱） |
+| 数据库 | MySQL 8.0（业务数据，库名 `mind_empower`）、Neo4j 5.8.0 Community（知识图谱） |
 | 前端 (5173) | Vue 3 + Vite + Element Plus + AntV G6 + ECharts 5 |
 
 ```
@@ -49,7 +49,7 @@ cd ..\admin-console && npm install
 ```bash
 # 终端 1：Neo4j（如已在运行可跳过）
 set "JAVA_HOME=E:\Java\Java 17"
-"E:\neo4j\neo4j-community-5.26.9\neo4j-community-5.26.9\bin\neo4j.bat" console
+"E:\neo4j\neo4j-community-5.8.0\bin\neo4j.bat" console
 
 # 终端 2：Python AI 服务
 cd E:\agent+neo4j\ai-service

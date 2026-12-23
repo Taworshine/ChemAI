@@ -2,8 +2,9 @@
 chcp 65001 >nul
 title 思维赋能教学辅助系统 - 一键启动
 set "JAVA_HOME=E:\Java\Java 17"
-set "PATH=E:\Java\Java 17\bin;%PATH%"
-set "NEO4J_BIN=E:\neo4j\neo4j-community-5.26.9\neo4j-community-5.26.9\bin"
+set "PATH=%JAVA_HOME%\bin;%PATH%"
+set "NEO4J_HOME=E:\neo4j\neo4j-community-5.8.0"
+set "NEO4J_BIN=%NEO4J_HOME%\bin"
 cd /d "%~dp0"
 
 REM ============================================================
