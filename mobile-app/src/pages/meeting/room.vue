@@ -11,7 +11,7 @@
       <view class="row header-sub">
         <text class="no-badge">№ {{ meeting.meetingNo }}</text>
         <text class="sep">·</text>
-        <text>{{ meeting.subject }}教研组</text>
+        <text>{{ meeting.meetingType === 'CLASS' ? '班级教研会' : `${meeting.subject || ''}学科教研会` }}</text>
         <view class="flex1"></view>
         <text v-if="isHost && meeting.status !== 2" class="lock-btn" @click="toggleLock">
           <uni-icons :type="meeting.locked ? 'close' : 'check'" size="22" :color="meeting.locked ? '#fa5151' : '#00b578'" />

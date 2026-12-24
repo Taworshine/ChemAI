@@ -124,3 +124,6 @@ body {
 ::-webkit-scrollbar-thumb { background: #d4dae8; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #b9c2d8; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* 教师上传的参考答案图片：学生作答结果、练习记录和解析面板共用。 */
+.answer-image { display: block; width: min(560px, 100%); max-height: 420px; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #f7f9fc; object-fit: contain; }

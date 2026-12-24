@@ -100,7 +100,8 @@
           <span>{{ d.content }}</span>
         </div>
         <div class="r-line"><span class="k">我的答案</span>{{ d.userAnswer || '（未作答）' }}</div>
-        <div class="r-line" v-if="!d.correct"><span class="k">参考答案</span>{{ d.rightAnswer }}</div>
+        <div class="r-line" v-if="!d.correct"><span class="k">参考答案</span>{{ d.rightAnswer || (d.answerImage ? '请查看下方图片' : '') }}</div>
+        <el-image v-if="!d.correct && d.answerImage" class="answer-image" :src="d.answerImage" :preview-src-list="[d.answerImage]" fit="contain" preview-teleported />
       </div>
     </el-dialog>
   </div>

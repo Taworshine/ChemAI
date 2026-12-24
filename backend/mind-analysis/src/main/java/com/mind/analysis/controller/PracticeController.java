@@ -73,7 +73,7 @@ public class PracticeController {
             boolean right = AnswerGrader.matchesNormal(userAnswer, q.getAnswer(), objectMapper);
             if (right) correct++;
             details.add(baseDetail(qid, null, q.getContent(), userAnswer,
-                    referenceOf(q.getAnswer()), right, q, "NORMAL"));
+                    referenceOf(q.getAnswer()), imageOf(q.getAnswer()), right, q, "NORMAL"));
         }
         if (details.isEmpty()) throw new IllegalArgumentException("没有可提交的有效题目");
         return Result.ok(saveRecord(studentId, subject, correct, details));
@@ -135,7 +135,8 @@ public class PracticeController {
             boolean right = AnswerGrader.matches(userAnswer, expected);
             if (right) correct++;
             Map<String, Object> detail = baseDetail(publicId, itemId, prompts.get(itemId).asText(),
-                    userAnswer, AnswerGrader.referenceAnswer(expected), right, question, mode);
+                    userAnswer, AnswerGrader.referenceAnswer(expected), expected.path("answerImage").asText(""),
+                    right, question, mode);
             details.add(detail);
         }
         return Result.ok(saveRecord(studentId, subject, correct, details));
@@ -190,7 +191,7 @@ public class PracticeController {
     }
 
     private Map<String, Object> baseDetail(Object questionId, String itemId, String content,
-                                           String userAnswer, String rightAnswer, boolean correct,
+                                           String userAnswer, String rightAnswer, String answerImage, boolean correct,
                                            QuestionBank question, String mode) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("questionId", questionId);
@@ -198,6 +199,7 @@ public class PracticeController {
         detail.put("content", content);
         detail.put("userAnswer", userAnswer);
         detail.put("rightAnswer", rightAnswer);
+        detail.put("answerImage", answerImage);
         detail.put("correct", correct);
         detail.put("conceptName", question.getConceptName());
         detail.put("subject", question.getSubject());
@@ -214,6 +216,16 @@ public class PracticeController {
             // 普通文本答案直接返回。
         }
         return storedAnswer;
+    }
+
+    private String imageOf(String storedAnswer) {
+        if (storedAnswer == null || !storedAnswer.trim().startsWith("{")) return "";
+        try {
+            JsonNode node = objectMapper.readTree(storedAnswer);
+            return node.isObject() ? node.path("answerImage").asText("") : "";
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     @SuppressWarnings("unchecked")

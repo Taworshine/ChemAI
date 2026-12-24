@@ -194,9 +194,16 @@ public class CompositeQuestionController {
             if (itemAnswer == null || !itemAnswer.isObject()) {
                 throw new IllegalArgumentException("第 " + (i + 1) + " 问缺少对应答案");
             }
-            String referenceAnswer = requiredText(itemAnswer, "referenceAnswer", "第 " + (i + 1) + " 问参考答案", 8000);
+            String referenceAnswer = optionalText(itemAnswer, "referenceAnswer", 8000);
+            String answerImage = optionalText(itemAnswer, "answerImage", 1000);
+            if (!answerImage.isBlank() && !answerImage.startsWith("/uploads/answer-images/")) {
+                throw new IllegalArgumentException("答案图片地址不正确，请重新上传");
+            }
+            if (referenceAnswer.isBlank() && answerImage.isBlank()) {
+                throw new IllegalArgumentException("第 " + (i + 1) + " 问请填写文字答案或上传答案图片");
+            }
             String quickSolution = optionalText(itemAnswer, "quickSolution", 4000);
-            if (quickSolution.isBlank()) quickSolution = referenceAnswer;
+            if (quickSolution.isBlank()) quickSolution = referenceAnswer.isBlank() ? "请查看参考答案图片。" : referenceAnswer;
 
             ObjectNode cleanQuestion = cleanQuestions.addObject();
             cleanQuestion.put("id", id);
@@ -204,6 +211,7 @@ public class CompositeQuestionController {
             cleanQuestion.put("relation", relation);
             ObjectNode cleanAnswer = cleanAnswers.putObject(id);
             cleanAnswer.put("referenceAnswer", referenceAnswer);
+            cleanAnswer.put("answerImage", answerImage);
             cleanAnswer.set("accepted", cleanStringArray(itemAnswer.get("accepted"), false, 30, 500, "可接受答案"));
             cleanAnswer.set("required", cleanRequiredGroups(itemAnswer.get("required")));
             ArrayNode hints = cleanStringArray(itemAnswer.get("hints"), false, 6, 1000, "提示");
@@ -280,6 +288,7 @@ public class CompositeQuestionController {
             question.put("hints", objectMapper.convertValue(answer.path("hints"), List.class));
             question.put("quickSolution", answer.path("quickSolution").asText());
             question.put("referenceAnswer", answer.path("referenceAnswer").asText());
+            question.put("answerImage", answer.path("answerImage").asText(""));
             questions.add(question);
         }
         result.put("questions", questions);

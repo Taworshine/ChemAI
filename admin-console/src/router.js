@@ -14,6 +14,7 @@ const routes = [
       { path: 'wrongs', component: () => import('./views/Wrongs.vue'), meta: { title: '错题本' } },
       { path: 'documents', component: () => import('./views/Documents.vue'), meta: { title: '教学文档' } },
       { path: 'meeting-data', component: () => import('./views/MeetingData.vue'), meta: { title: '会议过程数据' } },
+      { path: 'neo4j', component: () => import('./views/Neo4j.vue'), meta: { title: 'Neo4j 图谱管理' } },
       { path: 'misc', component: () => import('./views/Misc.vue'), meta: { title: '问答与学情' } }
     ]
   }

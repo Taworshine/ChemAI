@@ -37,7 +37,7 @@
         </view>
         <view class="meet-meta">
           <uni-icons type="clock" size="26" color="#86909c" />
-          <text>{{ fmtTime(item.meeting.startTime) }} · {{ hostName(item) }} 主持</text>
+          <text>{{ typeName(item.meeting) }} · {{ fmtTime(item.meeting.startTime) }} · {{ hostName(item) }} 主持</text>
         </view>
         <view class="meet-foot" v-if="item.latestChat">
           <uni-icons type="chat" size="26" color="#00b578" />
@@ -62,7 +62,7 @@
         </view>
         <view class="meet-meta">
           <uni-icons type="clock" size="26" color="#86909c" />
-          <text>{{ fmtTime(item.meeting.startTime) }} · {{ hostName(item) }} 主持</text>
+          <text>{{ typeName(item.meeting) }} · {{ fmtTime(item.meeting.startTime) }} · {{ hostName(item) }} 主持</text>
         </view>
       </view>
 
@@ -162,6 +162,7 @@ export default {
       try { this.tasks = await request({ url: '/api/mobile/task/list' }) } catch (e) { this.tasks = [] }
     },
     colorOf(s) { return SUBJECT_COLORS[s] || '#00B578' },
+    typeName(meeting) { return meeting.meetingType === 'CLASS' ? '班级教研会' : '学科教研会' },
     hostName(item) {
       const host = item.members.find(m => m.role === 'HOST')
       return host ? host.realName : ''

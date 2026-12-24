@@ -6,9 +6,7 @@
         <p class="ph-desc">维护图谱中的概念、题型、思维路径与常见卡点，保存后实时写入 Neo4j</p>
       </div>
       <div class="ph-extra">
-        <el-select v-model="subject" size="small" clearable placeholder="全部学科" style="width:120px" @change="onFilter">
-          <el-option v-for="s in subjects" :key="s" :label="s" :value="s" />
-        </el-select>
+        <el-tag size="small" type="success" effect="plain">{{ subject || '本人学科' }} · 仅本学科</el-tag>
         <el-input v-model="keyword" size="small" placeholder="搜索名称 / 描述…" clearable style="width:200px"
                   :prefix-icon="Search" @input="onKeyword" @clear="onFilter" />
         <el-button size="small" type="primary" @click="openCreate">+ 新建</el-button>
@@ -53,8 +51,8 @@
       <el-form label-width="90px">
         <el-form-item v-for="f in formFields" :key="f.key" :label="f.label">
           <el-input-number v-if="f.type === 'number'" v-model="form[f.key]" style="width:100%" />
-          <el-select v-else-if="f.key === 'subject'" v-model="form[f.key]" style="width:100%">
-            <el-option v-for="s in SUBJECTS" :key="s" :label="s" :value="s" />
+          <el-select v-else-if="f.key === 'subject'" v-model="form[f.key]" style="width:100%" disabled>
+            <el-option :label="subject" :value="subject" />
           </el-select>
           <el-select v-else-if="f.key === 'difficulty'" v-model="form[f.key]" style="width:100%">
             <el-option label="易" value="易" /><el-option label="中" value="中" /><el-option label="难" value="难" />
@@ -74,16 +72,16 @@
 import { ref, onMounted } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { useRoute } from 'vue-router'
 import api from '../../api'
+
+const route = useRoute()
 
 const TYPE_NAMES = { Concept: '概念', QuestionType: '题型', ThinkingPath: '思维路径', Misconception: '卡点' }
 const TYPE_COLORS = { Concept: '#4a7dff', QuestionType: '#ff9a4d', ThinkingPath: '#38b8a0', Misconception: '#f5679a' }
-const SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '政治', '历史', '地理']
-
 const label = ref('Concept')
 const subject = ref('')
 const keyword = ref('')
-const subjects = ref([])
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -104,13 +102,9 @@ const form = ref({})
 const dlgVisible = ref(false)
 const editing = ref(null)
 const saving = ref(false)
-
 const columns = ref([])
 
-function refreshColumns() {
-  columns.value = FORMS[label.value]
-}
-
+function refreshColumns() { columns.value = FORMS[label.value] }
 async function load() {
   loading.value = true
   try {
@@ -121,56 +115,43 @@ async function load() {
     rows.value = res.data.list
     total.value = res.data.total
     refreshColumns()
-  } finally {
-    loading.value = false
-  }
+  } finally { loading.value = false }
 }
-
-/** 筛选变化时回到第一页 */
 function onFilter() { page.value = 1; load() }
-/** 关键词输入防抖 350ms，边输边搜，不用按回车 */
 let kwTimer = null
 function onKeyword() { clearTimeout(kwTimer); kwTimer = setTimeout(onFilter, 350) }
-
 function openCreate() {
   editing.value = null
-  form.value = {}
+  form.value = { subject: subject.value }
   formFields.value = FORMS[label.value]
   dlgVisible.value = true
 }
-
 function openEdit(row) {
   editing.value = row
-  form.value = { ...row.props }
+  form.value = { ...row.props, subject: subject.value }
   formFields.value = FORMS[label.value]
   dlgVisible.value = true
 }
-
 async function save() {
   saving.value = true
   try {
-    if (editing.value) {
-      await api.put(`/graph/node/${editing.value.id}`, form.value)
-    } else {
-      await api.post('/graph/node', { label: label.value, props: form.value })
-    }
+    form.value.subject = subject.value
+    if (editing.value) await api.put(`/graph/node/${editing.value.id}`, form.value)
+    else await api.post('/graph/node', { label: label.value, props: form.value })
     ElMessage.success('已保存到 Neo4j')
     dlgVisible.value = false
     load()
-  } finally {
-    saving.value = false
-  }
+  } finally { saving.value = false }
 }
-
 async function remove(row) {
   await api.delete(`/graph/node/${row.id}`)
   ElMessage.success('已删除')
   load()
 }
-
 onMounted(async () => {
+  keyword.value = String(route.query.keyword || '')
   const res = await api.get('/graph/subjects')
-  subjects.value = res.data
+  subject.value = res.data[0] || ''
   load()
 })
 </script>

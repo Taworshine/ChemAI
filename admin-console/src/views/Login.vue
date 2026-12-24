@@ -9,7 +9,7 @@
           <el-input v-model="form.username" placeholder="管理员账号" size="large" />
         </el-form-item>
         <el-form-item>
-          <el-input v-model="form.password" type="password" placeholder="密码" size="large" show-password @keyup.enter="doLogin" />
+          <el-input v-model="form.password" type="password" maxlength="18" placeholder="密码（6~18 位）" size="large" show-password @keyup.enter="doLogin" />
         </el-form-item>
         <el-button type="primary" size="large" class="btn" :loading="loading" @click="doLogin">登 录</el-button>
       </el-form>
@@ -30,6 +30,7 @@ const form = reactive({ username: '', password: '' })
 
 async function doLogin() {
   if (!form.username || !form.password) return ElMessage.warning('请输入账号和密码')
+  if (form.password.length < 6 || form.password.length > 18) return ElMessage.warning('密码长度须为 6~18 位')
   loading.value = true
   try {
     const res = await http.post('/auth/login', form)

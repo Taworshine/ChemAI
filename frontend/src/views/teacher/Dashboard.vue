@@ -36,7 +36,7 @@
         <h3 class="section-title">快捷入口</h3>
         <div class="quick">
           <div class="q-item" @click="$router.push('/teacher/graph')">
-            <el-icon :size="20"><Share /></el-icon><span>编辑知识图谱</span>
+            <el-icon :size="20"><Share /></el-icon><span>查看本体图谱</span>
           </div>
           <div class="q-item" @click="$router.push('/teacher/knowledge')">
             <el-icon :size="20"><Collection /></el-icon><span>维护知识点</span>

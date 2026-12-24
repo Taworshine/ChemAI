@@ -24,7 +24,8 @@
     <transition name="panel-fade">
       <div v-if="answerVisible" class="solve-block answer-block">
         <strong>参考答案</strong>
-        <p>{{ question.referenceAnswer }}</p>
+        <p v-if="question.referenceAnswer">{{ question.referenceAnswer }}</p>
+        <el-image v-if="question.answerImage" class="answer-image" :src="question.answerImage" :preview-src-list="[question.answerImage]" fit="contain" preview-teleported />
       </div>
     </transition>
 

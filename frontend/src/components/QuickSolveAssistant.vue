@@ -163,7 +163,7 @@ onBeforeUnmount(() => window.removeEventListener('open-quick-solve', onOpenEvent
 </script>
 
 <style scoped>
-.assistant-fab { position: fixed; right: 24px; bottom: 22px; z-index: 20; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 9px 16px; border: 1px solid #dce6fb; border-radius: 16px; background: #f8fbff; color: #315fbf; box-shadow: 0 10px 30px rgba(40,72,130,.16); cursor: pointer; transition: transform .2s ease-out, box-shadow .2s ease-out; }
+.assistant-fab { position: fixed; right: 24px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 9px 16px; border: 1px solid #dce6fb; border-radius: 16px; background: #f8fbff; color: #315fbf; box-shadow: 0 10px 30px rgba(40,72,130,.16); cursor: pointer; transition: transform .2s ease-out, box-shadow .2s ease-out; }
 .assistant-fab:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(40,72,130,.22); }
 .assistant-fab:focus-visible { outline: 3px solid rgba(74,125,255,.3); outline-offset: 3px; }
 .assistant-fab span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -196,7 +196,7 @@ onBeforeUnmount(() => window.removeEventListener('open-quick-solve', onOpenEvent
 .analysis-fade-enter-active, .analysis-fade-leave-active { transition: opacity .18s ease-out, transform .18s ease-out; }
 .analysis-fade-enter-from, .analysis-fade-leave-to { opacity: 0; transform: translateY(-4px); }
 @media (max-width: 600px) {
-  .assistant-fab { right: 12px; bottom: 14px; min-height: 48px; padding: 8px 12px; border-radius: 14px; }
+  .assistant-fab { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); min-height: 48px; padding: 8px 12px; border-radius: 14px; }
   .assistant-fab small { display: none; }
   .insight-grid { grid-template-columns: 1fr; }
   .ask-footer { align-items: stretch; flex-direction: column; }

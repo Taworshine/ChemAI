@@ -53,9 +53,13 @@ public class WrongQuestionController {
         return Result.ok(wrongMapper.selectList(qw));
     }
 
-    /** 删除 */
+    /** 删除；教师不能跨学科删除。 */
     @DeleteMapping("/{id}")
     public Result<?> delete(@PathVariable Long id) {
+        MobileWrongQuestion existing = wrongMapper.selectById(id);
+        if (existing == null) return Result.error("错题不存在");
+        String scope = subjectContext.currentSubject();
+        if (scope != null && !scope.equals(existing.getSubject())) return Result.error(403, "不能删除其他学科的错题");
         wrongMapper.deleteById(id);
         return Result.ok();
     }

@@ -198,7 +198,7 @@
       </template>
     </el-dialog>
 
-    <!-- 写入成功：成果一览 + 直达图谱 -->
+    <!-- 写入成功：成果一览 + 直达本学科知识管理 -->
     <el-dialog v-model="successVisible" width="500px" :show-close="true" class="ok-dialog">
       <div class="ok-hero">🎉</div>
       <h3 class="ok-title">已写进知识图谱</h3>
@@ -207,13 +207,13 @@
         题型 {{ okStats.newQtypes || 0 }} 个 · 思维路径 {{ okStats.paths || 0 }} 条 · 易错点 {{ okStats.misconceptions || 0 }} 个
       </p>
       <div v-if="okStats.createdNames?.length" class="ok-names">
-        <span class="ok-label">新建的知识点（点名字直接跳到图谱看它）：</span>
+        <span class="ok-label">新建的知识点（点名字到知识管理查看）：</span>
         <span v-for="n in okStats.createdNames.slice(0, 12)" :key="n" class="ok-chip" @click="goGraph(n)">{{ n }}</span>
         <span v-if="okStats.createdNames.length > 12" class="ok-more">等 {{ okStats.createdNames.length }} 个</span>
       </div>
       <template #footer>
         <el-button @click="successVisible = false">留在这里</el-button>
-        <el-button type="primary" @click="goGraph(okStats.createdNames?.[0])">去知识图谱看看</el-button>
+        <el-button type="primary" @click="goGraph(okStats.createdNames?.[0])">去知识管理看看</el-button>
       </template>
     </el-dialog>
   </div>
@@ -339,11 +339,11 @@ async function submit() {
   loadTasks()
 }
 
-/** 跳到图谱并定位到某个新建节点（Neo4j 协同：确认 → 立刻可视化） */
+/** 入库成果属于项目知识节点，跳转到本学科知识管理并自动搜索。 */
 function goGraph(name) {
   successVisible.value = false
-  if (name) router.push({ path: '/teacher/graph', query: { focus: name } })
-  else router.push('/teacher/graph')
+  if (name) router.push({ path: '/teacher/knowledge', query: { keyword: name } })
+  else router.push('/teacher/knowledge')
 }
 
 async function publish() {

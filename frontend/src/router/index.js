@@ -23,7 +23,6 @@ const routes = [
       { path: 'teacher/confirm', component: () => import('../views/teacher/ConfirmCenter.vue'), meta: { role: 'TEACHER', title: '确认中心' } },
       { path: 'teacher/research', component: () => import('../views/teacher/Research.vue'), meta: { role: 'TEACHER', title: '教研看板' } },
       { path: 'teacher/faq-manage', component: () => import('../views/teacher/FaqManage.vue'), meta: { role: 'TEACHER', title: '问题解答' } },
-      { path: 'teacher/analysis', component: () => import('../views/teacher/Analysis.vue'), meta: { role: 'TEACHER', title: '学情分析' } },
       { path: 'student/dashboard', component: () => import('../views/student/Dashboard.vue'), meta: { role: 'STUDENT', title: '个人面板' } },
       { path: 'student/chat', component: () => import('../views/student/Chat.vue'), meta: { role: 'STUDENT', title: '智能追问' } },
       { path: 'student/faq', component: () => import('../views/student/Faq.vue'), meta: { role: 'STUDENT', title: '高频问题' } },

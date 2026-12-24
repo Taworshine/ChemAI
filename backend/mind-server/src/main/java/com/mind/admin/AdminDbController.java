@@ -20,7 +20,11 @@ import com.mind.knowledge.mapper.QuestionBankMapper;
 import com.mind.mobile.entity.*;
 import com.mind.mobile.mapper.*;
 import com.mind.system.entity.SysUser;
+import com.mind.system.entity.ClassRoom;
 import com.mind.system.mapper.UserMapper;
+import com.mind.system.service.SubjectContext;
+import com.mind.system.service.TeacherClassService;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.MessageDigest;
@@ -53,6 +57,7 @@ public class AdminDbController {
     private final DialogSessionMapper dialogSessionMapper;
     private final PracticeRecordMapper practiceRecordMapper;
     private final StudentProfileMapper studentProfileMapper;
+    private final TeacherClassService teacherClassService;
 
     public AdminDbController(UserMapper userMapper,
                              MobileMeetingMapper meetingMapper,
@@ -70,7 +75,8 @@ public class AdminDbController {
                              FaqMapper faqMapper,
                              DialogSessionMapper dialogSessionMapper,
                              PracticeRecordMapper practiceRecordMapper,
-                             StudentProfileMapper studentProfileMapper) {
+                             StudentProfileMapper studentProfileMapper,
+                             TeacherClassService teacherClassService) {
         this.userMapper = userMapper;
         this.meetingMapper = meetingMapper;
         this.memberMapper = memberMapper;
@@ -88,6 +94,7 @@ public class AdminDbController {
         this.dialogSessionMapper = dialogSessionMapper;
         this.practiceRecordMapper = practiceRecordMapper;
         this.studentProfileMapper = studentProfileMapper;
+        this.teacherClassService = teacherClassService;
     }
 
     // ---------- 权限：所有接口仅 ADMIN 可用 ----------
@@ -141,9 +148,23 @@ public class AdminDbController {
 
     // ---------- 用户管理 ----------
 
+    private boolean validPassword(String password) {
+        return password != null && password.length() >= 6 && password.length() <= 18;
+    }
+
+    private boolean validSubject(String subject) {
+        return subject != null && Arrays.asList(SubjectContext.SUBJECTS).contains(subject);
+    }
+
+    private String joinedClassNames(List<Long> classIds) {
+        return teacherClassService.listClasses().stream().filter(c -> classIds.contains(c.getId()))
+                .map(ClassRoom::getName).collect(java.util.stream.Collectors.joining("、"));
+    }
+
     @GetMapping("/users")
     public Result<List<SysUser>> users(@RequestParam(required = false) String keyword,
-                                       @RequestParam(required = false) String role) {
+                                       @RequestParam(required = false) String role,
+                                       @RequestParam(required = false) String approvalStatus) {
         Result<?> deny = denyIfNotAdmin();
         if (deny != null) return Result.error(deny.getCode(), deny.getMsg());
         QueryWrapper<SysUser> qw = new QueryWrapper<>();
@@ -151,49 +172,81 @@ public class AdminDbController {
             qw.and(w -> w.like("username", keyword).or().like("real_name", keyword));
         }
         if (role != null && !role.isEmpty()) qw.eq("role", role);
+        if (approvalStatus != null && !approvalStatus.isEmpty()) qw.eq("approval_status", approvalStatus);
         qw.orderByAsc("id");
-        return Result.ok(userMapper.selectList(qw));
+        List<SysUser> users = userMapper.selectList(qw);
+        teacherClassService.enrich(users);
+        return Result.ok(users);
     }
 
     @PostMapping("/users")
+    @Transactional
     public Result<?> addUser(@RequestBody SysUser body) {
         Result<?> deny = denyIfNotAdmin();
         if (deny != null) return Result.error(deny.getCode(), deny.getMsg());
-        if (body.getUsername() == null || body.getUsername().trim().length() < 3)
+        if (body.getUsername() == null || body.getUsername().trim().length() < 3 || body.getUsername().trim().length() > 50)
             return Result.error("用户名需为 3~50 个字符");
-        if (body.getPassword() == null || body.getPassword().length() < 6)
-            return Result.error("密码至少 6 位");
+        if (!validPassword(body.getPassword())) return Result.error("密码长度须为 6~18 位");
         Long exists = userMapper.selectCount(new QueryWrapper<SysUser>().eq("username", body.getUsername().trim()));
         if (exists != null && exists > 0) return Result.error("该用户名已存在");
+        String role = body.getRole() == null ? "STUDENT" : body.getRole();
+        if ("TEACHER".equals(role) && !validSubject(body.getSubject())) return Result.error("请选择正确的任教学科");
+        List<Long> classIds = "TEACHER".equals(role) ? teacherClassService.normalizeClassIds(body.getClassIds()) : null;
         SysUser u = new SysUser();
         u.setUsername(body.getUsername().trim());
-        u.setPassword(body.getPassword().length() == 64 ? body.getPassword() : sha256(body.getPassword()));
+        u.setPassword(sha256(body.getPassword()));
         u.setRealName(body.getRealName());
-        u.setRole(body.getRole() == null ? "STUDENT" : body.getRole());
-        u.setClassName(body.getClassName());
-        u.setSubject(body.getSubject());
+        u.setRole(role);
+        u.setClassName("TEACHER".equals(role) ? joinedClassNames(classIds) : body.getClassName());
+        u.setSubject("TEACHER".equals(role) ? body.getSubject() : null);
+        u.setApprovalStatus("APPROVED");
         userMapper.insert(u);
-        return Result.ok();
+        if ("TEACHER".equals(role)) teacherClassService.replaceClasses(u.getId(), classIds);
+        return Result.ok(u.getId());
     }
 
     @PutMapping("/users/{id}")
+    @Transactional
     public Result<?> updateUser(@PathVariable Long id, @RequestBody SysUser body) {
         Result<?> deny = denyIfNotAdmin();
         if (deny != null) return Result.error(deny.getCode(), deny.getMsg());
         SysUser me = userMapper.selectById(StpUtil.getLoginIdAsLong());
         if (me.getId().equals(id) && body.getRole() != null && !"ADMIN".equals(body.getRole()))
             return Result.error("不能取消自己的管理员角色");
+        String role = body.getRole();
+        if ("TEACHER".equals(role) && !validSubject(body.getSubject())) return Result.error("请选择正确的任教学科");
+        List<Long> classIds = "TEACHER".equals(role) ? teacherClassService.normalizeClassIds(body.getClassIds()) : null;
         SysUser u = new SysUser();
         u.setId(id);
         u.setRealName(body.getRealName());
-        u.setRole(body.getRole());
-        u.setClassName(body.getClassName());
-        u.setSubject(body.getSubject());
+        u.setRole(role);
+        u.setClassName("TEACHER".equals(role) ? joinedClassNames(classIds) : body.getClassName());
+        u.setSubject("TEACHER".equals(role) ? body.getSubject() : null);
         if (body.getPassword() != null && !body.getPassword().isEmpty()) {
-            if (body.getPassword().length() < 6) return Result.error("密码至少 6 位");
-            u.setPassword(body.getPassword().length() == 64 ? body.getPassword() : sha256(body.getPassword()));
+            if (!validPassword(body.getPassword())) return Result.error("密码长度须为 6~18 位");
+            u.setPassword(sha256(body.getPassword()));
         }
         userMapper.updateById(u);
+        if ("TEACHER".equals(role)) teacherClassService.replaceClasses(id, classIds);
+        return Result.ok();
+    }
+
+    @PutMapping("/users/{id}/review")
+    public Result<?> reviewUser(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        Result<?> deny = denyIfNotAdmin();
+        if (deny != null) return Result.error(deny.getCode(), deny.getMsg());
+        SysUser target = userMapper.selectById(id);
+        if (target == null) return Result.error("用户不存在");
+        if ("ADMIN".equals(target.getRole())) return Result.error("管理员账号无需审核");
+        String action = body.getOrDefault("action", "").trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("APPROVE", "REJECT").contains(action)) return Result.error("审核操作仅支持通过或驳回");
+        String reason = body.getOrDefault("reason", "").trim();
+        if (reason.length() > 500) return Result.error("驳回原因不能超过 500 个字符");
+        SysUser update = new SysUser();
+        update.setId(id);
+        update.setApprovalStatus("APPROVE".equals(action) ? "APPROVED" : "REJECTED");
+        update.setRejectReason("REJECT".equals(action) ? reason : null);
+        userMapper.updateById(update);
         return Result.ok();
     }
 
@@ -204,6 +257,7 @@ public class AdminDbController {
         if (StpUtil.getLoginIdAsLong() == id) return Result.error("不能删除当前登录的管理员自己");
         SysUser target = userMapper.selectById(id);
         if (target != null && "admin".equals(target.getUsername())) return Result.error("内置管理员账号不允许删除");
+        teacherClassService.clearClasses(id);
         userMapper.deleteById(id);
         return Result.ok();
     }
@@ -228,6 +282,8 @@ public class AdminDbController {
         m.setId(id);
         m.setTitle(body.getTitle());
         m.setSubject(body.getSubject());
+        m.setMeetingType(body.getMeetingType());
+        m.setClassId(body.getClassId());
         m.setAgenda(body.getAgenda());
         m.setStatus(body.getStatus());
         m.setLocked(body.getLocked());

@@ -55,9 +55,6 @@
               <el-icon><TrendCharts /></el-icon><span>教研看板</span>
             </el-menu-item>
           </el-sub-menu>
-          <el-menu-item index="/teacher/analysis">
-            <el-icon><DataAnalysis /></el-icon><span>学情分析</span>
-          </el-menu-item>
         </template>
         <template v-if="role === 'ADMIN'">
           <el-menu-item index="/admin/users">
@@ -293,7 +290,7 @@ async function logout() {
 .uc-role { font-size: 11px; color: var(--ink-3); }
 .mobile-nav-button, .nav-overlay { display: none; }
 @media (max-width: 720px) { .today { display: none; } .uc-name { display: none; } }
-.content { padding: 22px 26px; overflow-y: auto; }
+.content { padding: 22px 26px 112px; overflow-y: auto; }
 @media (max-width: 720px) {
   /* 小屏使用可收起的完整主导航，不再直接隐藏所有功能入口。 */
   .side {
@@ -310,6 +307,6 @@ async function logout() {
   .crumb-root, .crumb-sep { display: none; }
   .shell > .el-container { width: 100%; min-width: 0; }
   .topbar { padding: 0 14px; }
-  .content { padding: 16px 12px 82px; overflow-x: hidden; }
+  .content { padding: 16px 12px calc(154px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
 }
 </style>

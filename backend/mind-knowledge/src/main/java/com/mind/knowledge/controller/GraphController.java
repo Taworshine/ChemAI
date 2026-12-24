@@ -5,6 +5,8 @@ import com.mind.knowledge.entity.ExtractionTask;
 import com.mind.knowledge.entity.SysUserRef;
 import com.mind.knowledge.mapper.ExtractionTaskMapper;
 import com.mind.knowledge.mapper.SysUserRefMapper;
+import com.mind.system.entity.SysUser;
+import com.mind.system.service.SubjectContext;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
 import org.neo4j.driver.Session;
@@ -28,11 +30,24 @@ public class GraphController {
     private final Driver driver;
     private final ExtractionTaskMapper taskMapper;
     private final SysUserRefMapper userMapper;
+    private final SubjectContext subjectContext;
 
-    public GraphController(Driver driver, ExtractionTaskMapper taskMapper, SysUserRefMapper userMapper) {
+    public GraphController(Driver driver, ExtractionTaskMapper taskMapper, SysUserRefMapper userMapper,
+                           SubjectContext subjectContext) {
         this.driver = driver;
         this.taskMapper = taskMapper;
         this.userMapper = userMapper;
+        this.subjectContext = subjectContext;
+    }
+
+    /** 教师只返回本学科本体；学生和管理员仍按原范围使用。 */
+    private String teacherSubject() {
+        SysUser user = subjectContext.current();
+        if (user == null || !"TEACHER".equals(user.getRole())) return null;
+        if (user.getSubject() == null || user.getSubject().isBlank()) {
+            throw new IllegalStateException("教师账号尚未分配学科，请联系管理员");
+        }
+        return user.getSubject();
     }
 
     /**
@@ -41,6 +56,7 @@ public class GraphController {
      */
     @GetMapping("/full")
     public Result<Map<String, Object>> full(@RequestParam(value = "scope", required = false) String scope) {
+        if (teacherSubject() != null) return ontology();
         boolean student = "student".equals(scope);
         Map<String, Object> data = new HashMap<>();
         List<Map<String, Object>> nodes = new ArrayList<>();
@@ -100,18 +116,21 @@ public class GraphController {
         Map<String, Object> data = new HashMap<>();
         List<Map<String, Object>> nodes = new ArrayList<>();
         List<Map<String, Object>> edges = new ArrayList<>();
+        String subject = teacherSubject();
+        String nFilter = subject == null ? "" : "WHERE coalesce(n.subject, '化学') = $subject ";
+        String sFilter = subject == null ? "" : "WHERE coalesce(s.subject, '化学') = $subject ";
+        String edgeFilter = subject == null ? "" : " AND coalesce(a.subject, '化学') = $subject AND coalesce(b.subject, '化学') = $subject ";
 
         try (Session session = driver.session()) {
-            session.run("MATCH (n:Entity) RETURN n").forEachRemaining(record -> {
+            session.run("MATCH (n:Entity) " + nFilter + "RETURN n", Values.parameters("subject", subject)).forEachRemaining(record -> {
                 Node node = record.get("n").asNode();
                 Map<String, Object> item = new HashMap<>();
                 item.put("id", node.elementId());
-                // 用中文子类型（概念/物质/…）作为 label，前端按它配颜色
                 item.put("label", node.get("type").isNull() ? "Entity" : node.get("type").asString());
                 item.put("props", new HashMap<>(node.asMap()));
                 nodes.add(item);
             });
-            session.run("MATCH (s:Section) RETURN s").forEachRemaining(record -> {
+            session.run("MATCH (s:Section) " + sFilter + "RETURN s", Values.parameters("subject", subject)).forEachRemaining(record -> {
                 Node node = record.get("s").asNode();
                 Map<String, Object> item = new HashMap<>();
                 item.put("id", node.elementId());
@@ -119,20 +138,21 @@ public class GraphController {
                 item.put("props", new HashMap<>(node.asMap()));
                 nodes.add(item);
             });
-            session.run("MATCH (a)-[r]->(b) WHERE (a:Entity AND b:Entity) OR (a:Entity AND b:Section) RETURN r")
-                    .forEachRemaining(record -> {
-                        Relationship rel = record.get("r").asRelationship();
-                        Map<String, Object> item = new HashMap<>();
-                        item.put("id", rel.elementId());
-                        item.put("type", rel.type());
-                        item.put("source", rel.startNodeElementId());
-                        item.put("target", rel.endNodeElementId());
-                        item.put("props", new HashMap<>(rel.asMap()));
-                        edges.add(item);
-                    });
+            session.run("MATCH (a)-[r]->(b) WHERE ((a:Entity AND b:Entity) OR (a:Entity AND b:Section))" + edgeFilter + " RETURN r",
+                            Values.parameters("subject", subject)).forEachRemaining(record -> {
+                Relationship rel = record.get("r").asRelationship();
+                Map<String, Object> item = new HashMap<>();
+                item.put("id", rel.elementId());
+                item.put("type", rel.type());
+                item.put("source", rel.startNodeElementId());
+                item.put("target", rel.endNodeElementId());
+                item.put("props", new HashMap<>(rel.asMap()));
+                edges.add(item);
+            });
         }
         data.put("nodes", nodes);
         data.put("edges", edges);
+        data.put("subject", subject);
         return Result.ok(data);
     }
 
@@ -157,15 +177,19 @@ public class GraphController {
         }
 
         boolean student = "student".equals(scope);
+        String subject = teacherSubject();
+        boolean teacher = subject != null;
         String pubFilter = student ? " AND coalesce(n.curation_status,'PUBLISHED') = 'PUBLISHED' " : "";
-        String nodeFilter = "any(l IN labels(n) WHERE l IN ['Concept','QuestionType','ThinkingPath','Misconception','Entity'])" + pubFilter;
+        String nodeFilter = teacher
+                ? "(n:Entity OR n:Section) AND coalesce(n.subject, '化学') = $subject"
+                : "any(l IN labels(n) WHERE l IN ['Concept','QuestionType','ThinkingPath','Misconception','Entity'])" + pubFilter;
         try (Session session = driver.session()) {
-            // 1) 命中节点（最多 50 个）
+            // 教师搜索只命中本学科本体，不能借搜索接口读取项目图谱或其他学科。
             org.neo4j.driver.Result result = session.run(
                     "MATCH (n) WHERE " + nodeFilter + " " +
                             "AND (toLower(coalesce(n.name,'')) CONTAINS toLower($kw) " +
                             " OR toLower(coalesce(n.description,'')) CONTAINS toLower($kw)) RETURN n LIMIT 50",
-                    Values.parameters("kw", kw));
+                    Values.parameters("kw", kw, "subject", subject));
             List<String> ids = new ArrayList<>();
             Set<String> nodeIds = new HashSet<>();
             while (result.hasNext()) {
@@ -176,17 +200,15 @@ public class GraphController {
                 matched.add(n.elementId());
                 nodes.add(toNodeItem(n));
             }
-            if (ids.isEmpty()) {
-                return Result.ok(data);
-            }
-            // 2) 命中节点的一跳邻居与关系（便于在图上定位上下文），去重后最多 400 条
-            String neighborFilter = "any(l IN labels(o) WHERE l IN " +
-                    "['Concept','QuestionType','ThinkingPath','Misconception','Entity','Section'])" +
+            if (ids.isEmpty()) return Result.ok(data);
+            String neighborFilter = teacher
+                    ? "(o:Entity OR o:Section) AND coalesce(o.subject, '化学') = $subject "
+                    : "any(l IN labels(o) WHERE l IN ['Concept','QuestionType','ThinkingPath','Misconception','Entity','Section'])" +
                     (student ? " AND coalesce(o.curation_status,'PUBLISHED') = 'PUBLISHED' " : "");
             org.neo4j.driver.Result rel = session.run(
                     "MATCH (m)-[r]-(o) WHERE elementId(m) IN $ids AND " + neighborFilter +
                             "RETURN DISTINCT r, startNode(r) AS sn, endNode(r) AS en LIMIT 400",
-                    Values.parameters("ids", ids));
+                    Values.parameters("ids", ids, "subject", subject));
             Set<String> edgeIds = new HashSet<>();
             while (rel.hasNext()) {
                 Record rec = rel.next();
@@ -228,43 +250,56 @@ public class GraphController {
         return item;
     }
 
-    /** 新建节点：{label: 'Concept', props: {...}} */
+    /** 教师写知识管理时只能改本学科项目节点；本体节点始终只读。 */
+    private Node checkNodeAccess(String elementId, boolean projectAllowed) {
+        String subject = teacherSubject();
+        try (Session session = driver.session()) {
+            org.neo4j.driver.Result result = session.run("MATCH (n) WHERE elementId(n) = $eid RETURN n", Values.parameters("eid", elementId));
+            if (!result.hasNext()) throw new IllegalArgumentException("节点不存在");
+            Node node = result.single().get("n").asNode();
+            if (subject == null) return node;
+            boolean ontology = node.hasLabel("Entity") || node.hasLabel("Section");
+            String nodeSubject = node.get("subject").isNull() ? (ontology ? "化学" : null) : node.get("subject").asString();
+            boolean project = node.hasLabel("Concept") || node.hasLabel("QuestionType") || node.hasLabel("ThinkingPath") || node.hasLabel("Misconception");
+            if (subject.equals(nodeSubject) && ((!projectAllowed && ontology) || (projectAllowed && project))) return node;
+            throw new SecurityException("不能访问其他学科节点，教师本体图谱为只读");
+        }
+    }
+
+    /** 新建项目知识节点：{label: 'Concept', props: {...}}。 */
     @PostMapping("/node")
     public Result<Map<String, Object>> createNode(@RequestBody Map<String, Object> body) {
         String label = String.valueOf(body.get("label"));
         @SuppressWarnings("unchecked")
-        Map<String, Object> props = (Map<String, Object>) body.getOrDefault("props", new HashMap<>());
-        if (!label.matches(NODE_LABELS)) {
-            return Result.error("不支持的节点类型: " + label);
-        }
+        Map<String, Object> props = new HashMap<>((Map<String, Object>) body.getOrDefault("props", new HashMap<>()));
+        if (!label.matches(NODE_LABELS)) return Result.error("不支持的节点类型: " + label);
+        String subject = teacherSubject();
+        if (subject != null) props.put("subject", subject);
         try (Session session = driver.session()) {
-            Value result = session.run("CREATE (n:" + label + " $props) RETURN n", org.neo4j.driver.Values.parameters("props", props))
-                    .single().get("n");
+            Value result = session.run("CREATE (n:" + label + " $props) RETURN n", Values.parameters("props", props)).single().get("n");
             Node node = result.asNode();
             Map<String, Object> item = new HashMap<>();
-            item.put("id", node.elementId());
-            item.put("label", label);
-            item.put("props", new HashMap<>(node.asMap()));
+            item.put("id", node.elementId()); item.put("label", label); item.put("props", new HashMap<>(node.asMap()));
             return Result.ok(item);
         }
     }
 
-    /** 更新节点属性（如拖拽后的坐标 x/y、描述等） */
     @PutMapping("/node/{elementId}")
-    public Result<Void> updateNode(@PathVariable("elementId") String elementId, @RequestBody Map<String, Object> props) {
+    public Result<Void> updateNode(@PathVariable String elementId, @RequestBody Map<String, Object> props) {
+        checkNodeAccess(elementId, true);
+        String subject = teacherSubject();
+        if (subject != null) props.put("subject", subject);
         try (Session session = driver.session()) {
-            session.run("MATCH (n) WHERE elementId(n) = $eid SET n += $props",
-                    org.neo4j.driver.Values.parameters("eid", elementId, "props", props));
+            session.run("MATCH (n) WHERE elementId(n) = $eid SET n += $props", Values.parameters("eid", elementId, "props", props));
         }
         return Result.ok();
     }
 
-    /** 删除节点及其关系 */
     @DeleteMapping("/node/{elementId}")
-    public Result<Void> deleteNode(@PathVariable("elementId") String elementId) {
+    public Result<Void> deleteNode(@PathVariable String elementId) {
+        checkNodeAccess(elementId, true);
         try (Session session = driver.session()) {
-            session.run("MATCH (n) WHERE elementId(n) = $eid DETACH DELETE n",
-                    org.neo4j.driver.Values.parameters("eid", elementId));
+            session.run("MATCH (n) WHERE elementId(n) = $eid DETACH DELETE n", Values.parameters("eid", elementId));
         }
         return Result.ok();
     }
@@ -276,6 +311,9 @@ public class GraphController {
      */
     @GetMapping("/node/provenance")
     public Result<Map<String, Object>> provenance(@RequestParam("elementId") String elementId) {
+        checkNodeAccess(elementId, false);
+        String subject = teacherSubject();
+        String neighborFilter = subject == null ? "" : "AND coalesce(o.subject, '化学') = $subject AND (o:Entity OR o:Section) ";
         Map<String, Object> data = new HashMap<>();
         try (Session session = driver.session()) {
             org.neo4j.driver.Result r = session.run(
@@ -290,9 +328,9 @@ public class GraphController {
 
             // 一跳关系摘要（该节点与谁相连）
             List<Map<String, Object>> relations = new ArrayList<>();
-            session.run("MATCH (n)-[rel]-(o) WHERE elementId(n) = $eid " +
+            session.run("MATCH (n)-[rel]-(o) WHERE elementId(n) = $eid " + neighborFilter +
                             "RETURN type(rel) AS t, startNode(rel) AS sn, endNode(rel) AS en LIMIT 30",
-                    Values.parameters("eid", elementId)).forEachRemaining(rr -> {
+                    Values.parameters("eid", elementId, "subject", subject)).forEachRemaining(rr -> {
                 Node a = rr.get("sn").asNode();
                 Node b = rr.get("en").asNode();
                 boolean out = a.elementId().equals(elementId);

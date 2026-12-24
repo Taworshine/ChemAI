@@ -13,6 +13,7 @@
         <el-menu-item index="/wrongs">❌ 错题本</el-menu-item>
         <el-menu-item index="/documents">📄 教学文档</el-menu-item>
         <el-menu-item index="/meeting-data">💬 会议过程数据</el-menu-item>
+        <el-menu-item index="/neo4j">🕸️ Neo4j 图谱管理</el-menu-item>
         <el-menu-item index="/misc">📈 问答与学情</el-menu-item>
       </el-menu>
     </el-aside>

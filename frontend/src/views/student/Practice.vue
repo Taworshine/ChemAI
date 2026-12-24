@@ -89,7 +89,8 @@
             <span>{{ d.content }}</span>
           </div>
           <div class="r-row"><span class="k">你的答案</span><span :class="{ bad: !d.correct }">{{ d.userAnswer || '（未作答）' }}</span></div>
-          <div class="r-row" v-if="!d.correct"><span class="k">参考答案</span><span class="good">{{ d.rightAnswer }}</span></div>
+          <div class="r-row" v-if="!d.correct"><span class="k">参考答案</span><span class="good">{{ d.rightAnswer || (d.answerImage ? '请查看下方图片' : '') }}</span></div>
+          <el-image v-if="!d.correct && d.answerImage" class="answer-image" :src="d.answerImage" :preview-src-list="[d.answerImage]" fit="contain" preview-teleported />
           <WrongRemedyPanel v-if="!d.correct" :detail="d" :subject="currentSubject" />
         </div>
       </div>

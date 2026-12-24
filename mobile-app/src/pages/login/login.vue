@@ -19,7 +19,7 @@
         </view>
         <view class="field">
           <text class="field-label">密码</text>
-          <input class="input" v-model="password" type="password" placeholder="请输入密码" placeholder-class="ph" @confirm="login" />
+          <input class="input" v-model="password" type="password" maxlength="18" placeholder="请输入密码" placeholder-class="ph" @confirm="login" />
         </view>
         <view class="btn-primary login-btn press" @click="login">登 录</view>
         <view class="to-register" @click="showRegister = true">没有账号？<text class="link">立即注册</text></view>
@@ -50,16 +50,25 @@
             <input class="input" v-model="reg.className" placeholder="如：高三(2)班" placeholder-class="ph" />
           </view>
           <view v-if="reg.role === 'TEACHER'" class="field">
-            <text class="field-label">任教学科（可空）</text>
-            <input class="input" v-model="reg.subject" placeholder="如：化学，也可注册后由管理员分配" placeholder-class="ph" />
+            <text class="field-label">任教学科</text>
+            <view class="chip-group">
+              <view v-for="s in subjects" :key="s" class="pick-chip" :class="{ active: reg.subject === s }" @click="reg.subject = s">{{ s }}</view>
+            </view>
+          </view>
+          <view v-if="reg.role === 'TEACHER'" class="field">
+            <text class="field-label">任教班级（可多选）</text>
+            <view class="chip-group">
+              <view v-for="c in classes" :key="c.id" class="pick-chip" :class="{ active: reg.classIds.includes(c.id) }" @click="toggleClass(c.id)">{{ c.name }}</view>
+            </view>
+            <text v-if="!classes.length" class="muted">班级加载失败，请关闭后重试</text>
           </view>
           <view class="field">
             <text class="field-label">密码</text>
-            <input class="input" v-model="reg.password" type="password" placeholder="至少 6 位" placeholder-class="ph" />
+            <input class="input" v-model="reg.password" type="password" maxlength="18" placeholder="6~18 位" placeholder-class="ph" />
           </view>
           <view class="field">
             <text class="field-label">确认密码</text>
-            <input class="input" v-model="reg.confirm" type="password" placeholder="再输一遍" placeholder-class="ph" />
+            <input class="input" v-model="reg.confirm" type="password" maxlength="18" placeholder="再输一遍" placeholder-class="ph" />
           </view>
           <view class="btn-primary reg-btn press" :class="{ disabled: reging }" @click="register">{{ reging ? '注册中…' : '注 册'}}</view>
           <view class="btn-outline cancel-btn press" @click="showRegister = false">取 消</view>
@@ -97,7 +106,9 @@ export default {
       password: '',
       showRegister: false,
       reging: false,
-      reg: { username: '', realName: '', role: 'STUDENT', className: '', subject: '', password: '', confirm: '' },
+      subjects: ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治'],
+      classes: [],
+      reg: { username: '', realName: '', role: 'STUDENT', className: '', subject: '', classIds: [], password: '', confirm: '' },
       showServerEdit: false,
       // #ifdef H5
       serverBase: '本地调试代理',
@@ -108,12 +119,20 @@ export default {
       serverBaseInput: ''
     }
   },
-  onLoad() {
+  async onLoad() {
     if (uni.getStorageSync('satoken')) {
       uni.switchTab({ url: '/pages/meeting/list' })
+      return
     }
+    try {
+      this.classes = await request({ url: '/api/auth/classes' })
+    } catch (e) { this.classes = [] }
   },
   methods: {
+    toggleClass(id) {
+      const index = this.reg.classIds.indexOf(id)
+      index >= 0 ? this.reg.classIds.splice(index, 1) : this.reg.classIds.push(id)
+    },
     saveServer() {
       if (this.serverBaseInput) {
         setBaseUrl(this.serverBaseInput.replace(/\/$/, ''))
@@ -125,6 +144,10 @@ export default {
     async login() {
       if (!this.username || !this.password) {
         uni.showToast({ title: '请输入用户名和密码', icon: 'none' })
+        return
+      }
+      if (this.password.length < 6 || this.password.length > 18) {
+        uni.showToast({ title: '密码长度须为 6~18 位', icon: 'none' })
         return
       }
       try {
@@ -141,9 +164,11 @@ export default {
     },
     async register() {
       const r = this.reg
-      if (!r.username || r.username.trim().length < 3) return uni.showToast({ title: '用户名至少 3 个字符', icon: 'none' })
-      if (!r.password || r.password.length < 6) return uni.showToast({ title: '密码至少 6 位', icon: 'none' })
+      if (!r.username || r.username.trim().length < 3 || r.username.trim().length > 50) return uni.showToast({ title: '用户名需为 3~50 个字符', icon: 'none' })
+      if (!r.password || r.password.length < 6 || r.password.length > 18) return uni.showToast({ title: '密码长度须为 6~18 位', icon: 'none' })
       if (r.password !== r.confirm) return uni.showToast({ title: '两次密码不一致', icon: 'none' })
+      if (r.role === 'TEACHER' && !r.subject) return uni.showToast({ title: '请选择任教学科', icon: 'none' })
+      if (r.role === 'TEACHER' && !r.classIds.length) return uni.showToast({ title: '请至少选择一个任教班级', icon: 'none' })
       this.reging = true
       try {
         await request({
@@ -155,15 +180,17 @@ export default {
             realName: r.realName,
             role: r.role,
             className: r.className,
-            subject: r.subject
+            subject: r.subject,
+            classIds: r.role === 'TEACHER' ? r.classIds : []
           }
         })
-        uni.showToast({ title: '注册成功，已自动登录', icon: 'success' })
-        // 注册成功直接用新账号登录
+        uni.showToast({ title: '已提交，请等待管理员审核', icon: 'none', duration: 2500 })
         this.username = r.username.trim()
-        this.password = r.password
+        this.password = ''
+        this.reg.password = ''
+        this.reg.confirm = ''
+        this.reg.classIds = []
         this.showRegister = false
-        setTimeout(() => this.login(), 600)
       } catch (e) { /* 错误已在封装中提示 */ } finally {
         this.reging = false
       }
@@ -230,6 +257,9 @@ export default {
   background: #f2f3f5; color: #4e5969; font-size: 28rpx;
 }
 .role-item.active { background: rgba(0, 168, 110, 0.12); color: #00a86e; font-weight: 600; }
+.chip-group { display:flex; flex-wrap:wrap; gap:16rpx; }
+.pick-chip { padding:12rpx 26rpx; border-radius:999rpx; background:#f2f3f5; font-size:25rpx; color:#4e5969; }
+.pick-chip.active { background:#e2f7ee; color:#00a86e; box-shadow:inset 0 0 0 2rpx #00a86e; font-weight:600; }
 .reg-btn { margin-top: 36rpx; }
 .reg-btn.disabled { opacity: 0.6; }
 .cancel-btn { margin-top: 20rpx; font-size: 28rpx; padding: 20rpx 0; text-align: center; }

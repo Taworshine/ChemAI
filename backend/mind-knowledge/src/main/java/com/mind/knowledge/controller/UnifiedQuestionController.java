@@ -12,11 +12,19 @@ import com.mind.knowledge.mapper.QuestionBankMapper;
 import com.mind.system.entity.SysUser;
 import com.mind.system.service.SubjectContext;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -163,6 +171,73 @@ public class UnifiedQuestionController {
         }
     }
 
+    /** 上传文档并转发给 AI 提取题目；返回前逐题校验，统一只保存为草稿。 */
+    @PostMapping(value = "/import-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<List<Map<String, Object>>> importFile(@RequestPart("file") MultipartFile file,
+                                                        @RequestParam String mode,
+                                                        @RequestParam String conceptName,
+                                                        @RequestParam(defaultValue = "中") String difficulty,
+                                                        @RequestParam(defaultValue = "5") int count,
+                                                        @RequestParam(defaultValue = "") String requirement) {
+        SysUser teacher = requireTeacher();
+        mode = modeOf(Map.of("mode", mode));
+        if (conceptName == null || conceptName.isBlank()) throw new IllegalArgumentException("请填写知识点");
+        if (!DIFFICULTIES.contains(difficulty)) throw new IllegalArgumentException("难度仅支持易、中、难");
+        if (count < 1 || count > 5) throw new IllegalArgumentException("每次提取数量须为 1 到 5");
+        if ((mode.equals("COMPOSITE") || mode.equals("LINKED")) && count > 2) {
+            throw new IllegalArgumentException("综合大题和关联填空每次最多提取 2 套");
+        }
+        String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
+        String extension = filename.contains(".") ? filename.substring(filename.lastIndexOf('.')).toLowerCase(Locale.ROOT) : "";
+        if (!Set.of(".pdf", ".docx", ".txt").contains(extension)) {
+            throw new IllegalArgumentException("仅支持 PDF、DOCX、TXT 文件；旧版 DOC 请先另存为 DOCX");
+        }
+        if (file.isEmpty()) throw new IllegalArgumentException("上传文件为空");
+        if (file.getSize() > 20L * 1024 * 1024) throw new IllegalArgumentException("文件不能超过 20 MB");
+        try {
+            ByteArrayResource resource = new ByteArrayResource(file.getBytes()) {
+                @Override public String getFilename() { return filename; }
+            };
+            HttpHeaders fileHeaders = new HttpHeaders();
+            fileHeaders.setContentType(file.getContentType() == null
+                    ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(file.getContentType()));
+            MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+            parts.add("file", new HttpEntity<>(resource, fileHeaders));
+            parts.add("mode", mode);
+            parts.add("subject", teacher.getSubject());
+            parts.add("conceptName", conceptName.trim());
+            parts.add("difficulty", difficulty);
+            parts.add("count", String.valueOf(count));
+            parts.add("requirement", requirement);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+            Map<String, Object> response = restTemplate.postForObject(aiServiceUrl + "/api/question-import",
+                    new HttpEntity<>(parts, headers), Map.class);
+            Object value = response == null ? null : response.get("items");
+            if (!(value instanceof List<?> items) || items.isEmpty()) {
+                return Result.error("AI 未从文档中整理出可保存的题目，请检查文档内容或调整练习模式");
+            }
+            List<Map<String, Object>> saved = new ArrayList<>();
+            for (Object item : items.stream().limit(count).toList()) {
+                if (!(item instanceof Map<?, ?>)) continue;
+                @SuppressWarnings("unchecked")
+                Map<String, Object> draft = new LinkedHashMap<>((Map<String, Object>) item);
+                draft.put("mode", mode);
+                QuestionBank question = validatedQuestion(draft, teacher.getSubject());
+                question.setQuestionType(typeFor(mode, "DRAFT"));
+                question.setCreateTime(LocalDateTime.now());
+                questionBankMapper.insert(question);
+                saved.add(toSummary(question));
+            }
+            if (saved.isEmpty()) return Result.error("提取结果未通过题目格式校验，请调整文档后重试");
+            return Result.ok(saved);
+        } catch (IOException e) {
+            return Result.error("读取上传文件失败，请重新选择文件");
+        } catch (RestClientException e) {
+            return Result.error("AI 文档提取服务暂时不可用，请稍后重试或手动录入");
+        }
+    }
+
     /** 学生端关联填空、快速练习只读取已发布内容。 */
     @GetMapping("/published")
     public Result<List<Map<String, Object>>> published(@RequestParam String mode,
@@ -277,15 +352,24 @@ public class UnifiedQuestionController {
 
     private ObjectNode cleanAnswer(JsonNode answer) {
         ObjectNode clean = objectMapper.createObjectNode();
-        String reference = requiredText(answer, "referenceAnswer", "参考答案", 8000);
+        String reference = optionalText(answer, "referenceAnswer", 8000);
+        String answerImage = optionalText(answer, "answerImage", 1000);
+        if (!answerImage.isBlank() && !answerImage.startsWith("/uploads/answer-images/")) {
+            throw new IllegalArgumentException("答案图片地址不正确，请重新上传");
+        }
+        if (reference.isBlank() && answerImage.isBlank()) {
+            throw new IllegalArgumentException("请填写文字参考答案或上传答案图片");
+        }
         clean.put("referenceAnswer", reference);
+        clean.put("answerImage", answerImage);
         clean.set("accepted", cleanStringArray(answer.get("accepted"), 30, 500, "可接受答案"));
         clean.set("required", cleanRequiredGroups(answer.get("required")));
         ArrayNode hints = cleanStringArray(answer.get("hints"), 6, 1000, "提示");
         if (hints.isEmpty()) hints.add("先回顾本题涉及的核心概念，再尝试写出关键结论。");
         clean.set("hints", hints);
         String quickSolution = optionalText(answer, "quickSolution", 4000);
-        clean.put("quickSolution", quickSolution.isBlank() ? reference : quickSolution);
+        if (quickSolution.isBlank()) quickSolution = reference.isBlank() ? "请查看参考答案图片。" : reference;
+        clean.put("quickSolution", quickSolution);
         return clean;
     }
 
@@ -373,6 +457,7 @@ public class UnifiedQuestionController {
         result.put("hints", objectMapper.convertValue(answer.path("hints"), List.class));
         result.put("quickSolution", answer.path("quickSolution").asText());
         result.put("referenceAnswer", answer.path("referenceAnswer").asText());
+        result.put("answerImage", answer.path("answerImage").asText(""));
         return result;
     }
 

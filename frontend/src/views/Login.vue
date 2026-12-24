@@ -56,7 +56,7 @@
             <el-input v-model="username" placeholder="用户名 / 学号" :prefix-icon="User" class="fancy-input" />
           </el-form-item>
           <el-form-item>
-            <el-input v-model="password" type="password" placeholder="密码" show-password
+            <el-input v-model="password" type="password" maxlength="18" placeholder="密码" show-password
                       :prefix-icon="Lock" class="fancy-input" @keyup.enter="doLogin" />
           </el-form-item>
           <el-button type="primary" class="btn" size="large" :loading="loading" @click="doLogin">
@@ -102,14 +102,21 @@
           <el-form-item v-if="reg.role === 'STUDENT'" label="班级">
             <el-input v-model="reg.className" placeholder="如：高三(2)班" />
           </el-form-item>
-          <el-form-item v-if="reg.role === 'TEACHER'" label="学科">
-            <el-input v-model="reg.subject" placeholder="如：化学，可留空由管理员分配" />
+          <el-form-item v-if="reg.role === 'TEACHER'" label="学科" required>
+            <el-select v-model="reg.subject" placeholder="请选择任教学科" style="width:100%">
+              <el-option v-for="s in subjects" :key="s" :label="s" :value="s" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="reg.role === 'TEACHER'" label="任教班级" required>
+            <el-select v-model="reg.classIds" multiple collapse-tags collapse-tags-tooltip placeholder="可选择一个或多个班级" style="width:100%">
+              <el-option v-for="c in classes" :key="c.id" :label="c.name" :value="c.id" />
+            </el-select>
           </el-form-item>
           <el-form-item label="密码">
-            <el-input v-model="reg.password" type="password" show-password placeholder="至少 6 位" />
+            <el-input v-model="reg.password" type="password" maxlength="18" show-password placeholder="6~18 位" />
           </el-form-item>
           <el-form-item label="确认密码">
-            <el-input v-model="reg.confirm" type="password" show-password placeholder="再输一遍" @keyup.enter="doRegister" />
+            <el-input v-model="reg.confirm" type="password" maxlength="18" show-password placeholder="再输一遍" @keyup.enter="doRegister" />
           </el-form-item>
         </el-form>
         <template #footer>
@@ -122,7 +129,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { User, Lock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -134,7 +141,16 @@ const password = ref('')
 const loading = ref(false)
 const regDlg = ref(false)
 const reging = ref(false)
-const reg = ref({ username: '', realName: '', role: 'STUDENT', className: '', subject: '', password: '', confirm: '' })
+const subjects = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治']
+const classes = ref([])
+const reg = ref({ username: '', realName: '', role: 'STUDENT', className: '', subject: '', classIds: [], password: '', confirm: '' })
+
+onMounted(async () => {
+  try {
+    const res = await api.get('/auth/classes')
+    classes.value = res.data || []
+  } catch { /* 打开注册框时仍可按错误提示重试 */ }
+})
 
 const features = [
   { t: '全学科知识图谱', d: '语数英物化生政史地 · Neo4j 实时图谱',
@@ -156,6 +172,10 @@ async function doLogin() {
     ElMessage.warning('请输入用户名和密码')
     return
   }
+  if (password.value.length < 6 || password.value.length > 18) {
+    ElMessage.warning('密码长度须为 6~18 位')
+    return
+  }
   loading.value = true
   try {
     const res = await api.post('/auth/login', { username: username.value, password: password.value })
@@ -173,8 +193,10 @@ async function doLogin() {
 
 async function doRegister() {
   const r = reg.value
-  if (!r.username || r.username.trim().length < 3) return ElMessage.warning('用户名至少 3 个字符')
-  if (!r.password || r.password.length < 6) return ElMessage.warning('密码至少 6 位')
+  if (!r.username || r.username.trim().length < 3 || r.username.trim().length > 50) return ElMessage.warning('用户名需为 3~50 个字符')
+  if (r.role === 'TEACHER' && !r.subject) return ElMessage.warning('请选择任教学科')
+  if (r.role === 'TEACHER' && !r.classIds.length) return ElMessage.warning('请至少选择一个任教班级')
+  if (!r.password || r.password.length < 6 || r.password.length > 18) return ElMessage.warning('密码长度须为 6~18 位')
   if (r.password !== r.confirm) return ElMessage.warning('两次密码不一致')
   reging.value = true
   try {
@@ -184,13 +206,15 @@ async function doRegister() {
       realName: r.realName,
       role: r.role,
       className: r.className,
-      subject: r.subject
+      subject: r.subject,
+      classIds: r.classIds
     })
-    ElMessage.success('注册成功，已自动登录')
+    ElMessage.success('注册已提交，请等待管理员审核后再登录')
     username.value = r.username.trim()
-    password.value = r.password
+    password.value = ''
+    reg.password = ''
+    reg.confirm = ''
     regDlg.value = false
-    setTimeout(doLogin, 400)
   } finally {
     reging.value = false
   }

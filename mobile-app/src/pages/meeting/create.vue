@@ -7,12 +7,24 @@
       </view>
 
       <view class="field">
-        <text class="field-label">学科</text>
+        <text class="field-label">会议类型</text>
         <view class="chip-group">
-          <view v-for="s in subjects" :key="s" class="pick-chip press" :class="{ active: subject === s }" @click="subject = s">
-            {{ s }}
-          </view>
+          <view class="pick-chip press" :class="{ active: meetingType === 'CLASS' }" @click="changeType('CLASS')">班级教研会</view>
+          <view class="pick-chip press" :class="{ active: meetingType === 'SUBJECT' }" @click="changeType('SUBJECT')">学科教研会</view>
         </view>
+        <text class="type-tip">{{ meetingType === 'CLASS' ? '同一班级的任课教师可跨学科参加' : '同一学科的教师可跨班级参加' }}</text>
+      </view>
+
+      <view v-if="meetingType === 'CLASS'" class="field">
+        <text class="field-label">任教班级</text>
+        <view class="chip-group">
+          <view v-for="c in classes" :key="c.id" class="pick-chip press" :class="{ active: classId === c.id }" @click="changeClass(c.id)">{{ c.name }}</view>
+        </view>
+      </view>
+
+      <view class="field">
+        <text class="field-label">学科</text>
+        <view class="subject-fixed">{{ subject }}<text v-if="meetingType === 'CLASS'">（主持人学科，参会教师可跨学科）</text></view>
       </view>
 
       <view class="field">
@@ -45,7 +57,7 @@
     </view>
 
     <view class="footer">
-      <button class="btn-primary submit press" :disabled="!title.trim()" @click="create">创建会议</button>
+      <button class="btn-primary submit press" :disabled="!title.trim() || (meetingType === 'CLASS' && !classId)" @click="create">创建会议</button>
     </view>
   </view>
 </template>
@@ -57,9 +69,11 @@ export default {
   data() {
     return {
       title: '',
-      subject: '化学',
+      subject: '',
+      meetingType: 'CLASS',
+      classId: null,
+      classes: [],
       agenda: 'LESSON_REVIEW',
-      subjects: ['化学', '数学', '物理', '生物', '语文', '英语', '历史', '地理', '政治'],
       agendas: [
         { key: 'LESSON_REVIEW', name: '教案评审', icon: 'doc', desc: '上传教案 · 圈画批注 · 量化评分' },
         { key: 'COLLECTIVE_PREP', name: '集体备课', icon: 'edit', desc: '共同研讨教学设计' },
@@ -70,15 +84,37 @@ export default {
       selected: []
     }
   },
-  onLoad() {
+  async onLoad() {
     const info = uni.getStorageSync('userInfo') || {}
     if (info.subject) this.subject = info.subject
-    this.loadTeachers()
+    try {
+      const options = await request({ url: '/api/mobile/meeting/options' })
+      this.subject = options.subject || this.subject
+      this.classes = options.classes || []
+      this.classId = this.classes.length ? this.classes[0].id : null
+      if (!this.classes.length) this.meetingType = 'SUBJECT'
+      await this.loadTeachers()
+    } catch (e) { this.classes = [] }
   },
   methods: {
+    changeType(type) {
+      if (type === 'CLASS' && !this.classes.length) {
+        uni.showToast({ title: '尚未分配任教班级，请联系管理员', icon: 'none' })
+        return
+      }
+      this.meetingType = type
+      this.selected = []
+      this.loadTeachers()
+    },
+    changeClass(id) {
+      this.classId = id
+      this.selected = []
+      this.loadTeachers()
+    },
     async loadTeachers() {
       try {
-        this.teachers = await request({ url: '/api/mobile/meeting/teachers' })
+        const query = '?meetingType=' + this.meetingType + (this.meetingType === 'CLASS' ? '&classId=' + this.classId : '')
+        this.teachers = await request({ url: '/api/mobile/meeting/teachers' + query })
       } catch (e) { this.teachers = [] }
     },
     toggleTeacher(id) {
@@ -90,11 +126,15 @@ export default {
         uni.showToast({ title: '请填写会议主题', icon: 'none' })
         return
       }
+      if (this.meetingType === 'CLASS' && !this.classId) {
+        uni.showToast({ title: '请选择任教班级', icon: 'none' })
+        return
+      }
       try {
         const data = await request({
           url: '/api/mobile/meeting/create',
           method: 'POST',
-          data: { title: this.title, subject: this.subject, agenda: this.agenda, memberIds: this.selected }
+          data: { title: this.title, subject: this.subject, agenda: this.agenda, meetingType: this.meetingType, classId: this.classId, memberIds: this.selected }
         })
         uni.showModal({
           title: '会议已创建',
@@ -118,6 +158,9 @@ export default {
 }
 .pick-chip.active { background: #e2f7ee; color: #00b578; font-weight: 600; box-shadow: inset 0 0 0 2rpx #00b578; }
 .pick-chip.person.active { background: #00b578; color: #fff; box-shadow: none; }
+.type-tip { display:block; margin-top:14rpx; color:#86909c; font-size:23rpx; }
+.subject-fixed { padding:20rpx 24rpx; background:#f7f8fa; border-radius:16rpx; color:#1d2129; font-size:27rpx; }
+.subject-fixed text { color:#86909c; font-size:23rpx; margin-left:10rpx; }
 
 .agenda-list { display: flex; flex-direction: column; gap: 20rpx; }
 .agenda-item {
