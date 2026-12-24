@@ -71,7 +71,7 @@
           <span class="t-tag" v-else>状态良好</span>
         </header>
         <div v-if="weakConcepts.length" class="weak-list">
-          <div v-for="w in weakConcepts" :key="w.name" class="weak-item" @click="$router.push('/student/graph')">
+          <div v-for="w in weakConcepts" :key="w.name" class="weak-item" @click="$router.push({ path: '/student/graph', query: { concept: w.name } })">
             <span class="w-rank">{{ weakConcepts.indexOf(w) + 1 }}</span>
             <span class="w-name">{{ w.name }}</span>
             <div class="w-bar"><i :style="{ width: Math.round(w.value * 100) + '%', background: barColor(w.value) }"></i></div>
@@ -207,9 +207,9 @@ const todayTasks = computed(() => {
     {
       id: 'wrong', icon: RefreshLeft, label: wrong?.yesterday ? '昨日错题' : '最近错题', time: '约 2 分钟',
       title: wrong?.content || '当前没有待重练错题',
-      desc: wrong ? `${wrong.subject} · 上次答案：${wrong.userAnswer || '未作答'}` : '完成一次普通练习，系统会自动归集错题',
+      desc: wrong ? `${wrong.subject} · ${wrong.conceptName || '知识点待巩固'} · 上次答案：${wrong.userAnswer || '未作答'}` : '完成任意练习后，系统会自动归集错题',
       action: wrong ? '重练这一题' : '去完成练习',
-      to: { path: '/student/practice', query: { mode: 'normal', subject: wrong?.subject || preferredSubject.value, ...(wrong ? { questionId: wrong.questionId } : {}) } }
+      to: { path: '/student/practice', query: { mode: String(wrong?.mode || 'NORMAL').toLowerCase(), subject: wrong?.subject || preferredSubject.value, ...(wrong ? { questionId: wrong.questionId, ...(wrong.itemId ? { itemId: wrong.itemId } : {}) } : {}) } }
     },
     {
       id: 'weak', icon: Aim, label: '待巩固知识点', time: '约 2 分钟',

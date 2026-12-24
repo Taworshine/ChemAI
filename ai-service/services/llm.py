@@ -44,17 +44,17 @@ MODEL = os.getenv("LLM_MODEL") or os.getenv("DEEPSEEK_MODEL") or _DEFAULT_MODEL
 USE_LLM = bool(API_KEY)
 
 
-def _client():
+def _client(timeout_seconds: float = 150):
     from openai import OpenAI
     # 本环境 openai SDK 默认连接的认证头会被网关异常拒绝（401），
     # 显式传入 httpx2.Client 后正常——这里固定显式构造。
     # timeout 给足：reasoning 模型思考耗时长，太短会被掐断
     try:
         import httpx2 as httpx
-        http = httpx.Client(timeout=150)
-        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=150, http_client=http)
+        http = httpx.Client(timeout=timeout_seconds)
+        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=timeout_seconds, http_client=http)
     except ImportError:
-        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=150)
+        return OpenAI(api_key=API_KEY, base_url=BASE_URL, timeout=timeout_seconds)
 
 
 def _build_messages(prompt: str, history: list = None) -> list:
@@ -67,19 +67,21 @@ def _build_messages(prompt: str, history: list = None) -> list:
     return messages
 
 
-def chat_completion(prompt: str, history: list = None, max_tokens: int = 2000) -> str:
+def chat_completion(prompt: str, history: list = None, max_tokens: int = 2000,
+                    timeout: float = 150, retry_waits=((0, 0), (1, 6), (2, 15))) -> str:
     """调用 LLM 生成文本；429 限流时退避重试，其余失败返回 None 交给引导引擎。
     history: 历史对话列表 [{"role": "user"|"assistant", "content": "..."}]，会注入 messages。
-    max_tokens 需给 reasoning 模型留出思考空间，否则会 empty content。"""
+    max_tokens 需给 reasoning 模型留出思考空间，否则会 empty content。
+    timeout 和 retry_waits 允许快速解题、AI 出题等场景设置自己的等待策略。"""
     if not USE_LLM:
         return None
     messages = _build_messages(prompt, history)
     last_err = None
-    for attempt, wait in ((0, 0), (1, 6), (2, 15)):  # 免费档 RPM 很低，限流时等待重试
+    for attempt, wait in retry_waits:
         if wait:
             time.sleep(wait)
         try:
-            resp = _client().chat.completions.create(
+            resp = _client(timeout).chat.completions.create(
                 model=MODEL,
                 messages=messages,
                 max_tokens=max_tokens,
@@ -104,7 +106,7 @@ def _log_fail(last_err) -> None:
     print(f"[llm] 调用失败，降级规则引擎: {last_err}")
 
 
-def chat_completion_stream(prompt: str, history: list = None, max_tokens: int = 2000):
+def chat_completion_stream(prompt: str, history: list = None, max_tokens: int = 5000):
     """流式调用 LLM，逐段 yield 文本增量。
     不再对回复字符数做硬截断（由 prompt 中的软上限引导控制篇幅）；
     max_tokens 作为 API 层面的安全上限，防止极端长回复。
@@ -530,7 +532,7 @@ def summarize_knowledge(history: list, context: dict) -> dict:
 
 对话：
 {dialog_text}"""
-    content = chat_completion(prompt, max_tokens=400)
+    content = chat_completion(prompt, max_tokens=2000)
     if content:
         try:
             m = re.search(r"\{.*\}", content, re.S)
@@ -564,7 +566,7 @@ def summarize_title(history: list, message: str) -> str:
 
 对话：
 {dialog_text}"""
-    content = chat_completion(prompt, max_tokens=120)
+    content = chat_completion(prompt, max_tokens=1500)
     if content:
         title = content.strip()
         # 去掉可能的首尾引号、markdown 标记

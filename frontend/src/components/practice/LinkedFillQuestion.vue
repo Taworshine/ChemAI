@@ -2,7 +2,7 @@
   <section class="linked-collection">
     <div class="demo-toolbar">
       <el-button text @click="$emit('back')">← 返回练习模式</el-button>
-      <span class="local-badge">题库练习 · 进度仅保存在本机浏览器，不写数据库</span>
+      <span class="local-badge">本机保存进度 · 检查结果自动归入学情</span>
     </div>
     <div class="collection-toolbar soft-card">
       <el-select v-model="subject" aria-label="关联填空学科" style="width:130px" @change="load"><el-option v-for="item in subjects" :key="item" :label="item" :value="item" /></el-select>
@@ -18,12 +18,15 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import api from '../../api'
 import LinkedFillSession from './LinkedFillSession.vue'
 
 defineEmits(['back'])
+const route = useRoute()
 const subjects = ['语文', '数学', '英语', '物理', '化学', '生物', '政治', '历史', '地理']
-const subject = ref('化学')
+const requestedSubject = String(route.query.subject || '')
+const subject = ref(subjects.includes(requestedSubject) ? requestedSubject : '化学')
 const demos = ref([])
 const activeId = ref('')
 const loading = ref(false)
@@ -35,7 +38,10 @@ async function load() {
   try {
     const res = await api.get('/unified-question/published', { params: { mode: 'LINKED', subject: subject.value } })
     demos.value = res.data || []
-    if (!demos.value.some(item => item.id === activeId.value)) activeId.value = demos.value[0]?.id || ''
+    const requestedId = String(route.query.questionId || '')
+    const target = demos.value.find(item => String(item.id) === requestedId)
+    if (target) activeId.value = target.id
+    else if (!demos.value.some(item => item.id === activeId.value)) activeId.value = demos.value[0]?.id || ''
   } catch (error) {
     demos.value = []
     activeId.value = ''

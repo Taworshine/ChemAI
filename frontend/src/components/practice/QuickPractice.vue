@@ -2,7 +2,7 @@
   <section class="quick-wrap">
     <div class="demo-toolbar">
       <el-button text @click="$emit('back')">← 返回练习模式</el-button>
-      <span class="local-badge">题库练习 · 不创建练习记录，不写数据库</span>
+      <span class="local-badge">题库练习 · 每次检查自动归入学情</span>
     </div>
     <div class="collection-toolbar soft-card">
       <el-select v-model="subject" aria-label="快速练习学科" style="width:130px" @change="load"><el-option v-for="item in subjects" :key="item" :label="item" :value="item" /></el-select>
@@ -23,7 +23,7 @@
       </div>
       <p class="quick-material">{{ current.material }}</p><h3>{{ current.title }}</h3>
       <el-input v-model="answer" type="textarea" :rows="3" placeholder="输入简短答案，按 Ctrl + Enter 立即检查" @keydown.ctrl.enter="checkAnswer" @input="resetFeedback" />
-      <div class="primary-actions"><el-button type="primary" size="large" :disabled="!answer.trim()" @click="checkAnswer">立即检查</el-button><span v-if="checked" :class="['instant-feedback', correct ? 'good' : 'bad']">{{ correct ? '回答正确，可以进入下一题。' : '答案还不完整，先看一个提示再试。' }}</span></div>
+      <div class="primary-actions"><el-button type="primary" size="large" :loading="checking" :disabled="!answer.trim() || checking" @click="checkAnswer">立即检查</el-button><span v-if="checked" :class="['instant-feedback', correct ? 'good' : 'bad']">{{ correct ? '回答正确，可以进入下一题。' : '答案还不完整，先看一个提示再试。' }}</span></div>
       <QuickSolvePanel :key="current.id" :question="current" :material="current.material" :student-answer="answer" @tool-used="recordTool" />
       <div class="stage-footer"><div class="tool-usage"><span>本题已用帮助：</span><template v-if="toolsUsed.length">{{ toolsUsed.join('、') }}</template><span v-else>尚未使用</span></div><el-button type="success" plain @click="nextQuestion">{{ currentIndex === quickQuestions.length - 1 ? '回到第 1 题' : '下一题 →' }}</el-button></div>
     </div>
@@ -50,6 +50,7 @@ const currentIndex = ref(0)
 const answer = ref('')
 const checked = ref(false)
 const correct = ref(false)
+const checking = ref(false)
 const results = ref({})
 const toolsUsed = ref([])
 const startedAt = Date.now()
@@ -74,12 +75,27 @@ async function load() {
     loadError.value = error.response?.data?.msg || error.message || '请检查网络后重试'
   } finally { loading.value = false }
 }
-function checkAnswer() {
-  if (!answer.value.trim()) { ElMessage.warning('先输入一个简短答案'); return }
-  correct.value = isAnswerCorrect(answer.value, current.value.accepted, current.value.required)
-  checked.value = true
-  results.value = { ...results.value, [current.value.id]: correct.value }
-  if (correct.value) ElMessage.success('回答正确')
+async function checkAnswer() {
+  if (!answer.value.trim() || checking.value || !current.value) { if (!answer.value.trim()) ElMessage.warning('先输入一个简短答案'); return }
+  checking.value = true
+  const question = current.value
+  const submittedAnswer = answer.value
+  try {
+    const res = await api.post('/practice/submit-unified', {
+      mode: 'QUICK', subject: question.subject, questionId: question.id,
+      answers: [{ itemId: 'main', userAnswer: submittedAnswer }]
+    })
+    correct.value = Boolean(res.data.details?.[0]?.correct)
+    ElMessage.success(correct.value ? '回答正确，结果已归入学情' : '本次作答已归入学情')
+  } catch {
+    // 接口异常时仍提供即时反馈，但明确说明这次结果没有归档。
+    correct.value = isAnswerCorrect(submittedAnswer, question.accepted, question.required)
+    ElMessage.warning('当前为本地判分，本次结果尚未归档，请稍后重试')
+  } finally {
+    checked.value = true
+    results.value = { ...results.value, [question.id]: correct.value }
+    checking.value = false
+  }
 }
 function resetFeedback() { checked.value = false; correct.value = false }
 function recordTool(type) { if (!toolsUsed.value.includes(toolNames[type])) toolsUsed.value.push(toolNames[type]) }

@@ -13,7 +13,7 @@
       <div><strong>{{ correctCount }}/{{ demo.blanks.length }}</strong><span>关联空已答对</span></div>
       <el-progress :percentage="progress" :stroke-width="10" :show-text="false" />
       <div class="summary-actions">
-        <el-button type="primary" @click="checkAll">检查整题</el-button>
+        <el-button type="primary" :loading="checking.all" :disabled="checking.all" @click="checkAll">检查整题</el-button>
         <el-button v-if="wrongCount && !wrongOnly" type="warning" plain @click="wrongOnly = true">只重练错误空（{{ wrongCount }}）</el-button>
         <el-button v-if="wrongOnly" @click="wrongOnly = false">显示全部空</el-button>
         <el-button text @click="resetDemo">清空本机进度</el-button>
@@ -22,7 +22,7 @@
 
     <article v-for="(blank, index) in visibleBlanks" :key="blank.id" class="soft-card blank-card" :class="statusClass(blank.id)">
       <div class="blank-head"><span class="step">{{ originalIndex(blank.id) + 1 }}</span><label :for="blank.id">{{ blank.label }}</label><el-tag v-if="checks[blank.id] === true" type="success">正确</el-tag><el-tag v-else-if="checks[blank.id] === false" type="danger">再想想</el-tag></div>
-      <div class="answer-line"><el-input :id="blank.id" v-model="answers[blank.id]" placeholder="输入答案" @input="!wrongOnly && (checks[blank.id] = undefined)" @keyup.enter="checkBlank(blank)" /><el-button type="primary" plain :disabled="!answers[blank.id]?.trim()" @click="checkBlank(blank)">检查本空</el-button></div>
+      <div class="answer-line"><el-input :id="blank.id" v-model="answers[blank.id]" placeholder="输入答案" @input="!wrongOnly && (checks[blank.id] = undefined)" @keyup.enter="checkBlank(blank)" /><el-button type="primary" plain :loading="checking[blank.id]" :disabled="!answers[blank.id]?.trim() || checking[blank.id]" @click="checkBlank(blank)">检查本空</el-button></div>
       <div class="relation-note"><span>前后联系</span>{{ blank.relation || '结合前面已经确定的结论完成本空。' }}</div>
       <p v-if="checks[blank.id] === true" class="feedback correct">这一空已掌握，可以把结论带入下一空。</p>
       <p v-else-if="checks[blank.id] === false" class="feedback wrong">先回顾上一空的结论，再使用提示，不用从头重做。</p>
@@ -37,27 +37,49 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAnswerCorrect } from '../../data/quickPracticeDemo'
 import QuickSolvePanel from './QuickSolvePanel.vue'
+import api from '../../api'
 
 const props = defineProps({ demo: { type: Object, required: true } })
 const answers = reactive({})
 const checks = reactive({})
+const checking = reactive({ all: false })
 const startedAt = ref(Date.now())
 const wrongOnly = ref(false)
-const storageKey = computed(() => `chemAI-demo:${props.demo.id}`)
+const storageKey = computed(() => `chemAI-demo:${localStorage.getItem('userId') || 'guest'}:${props.demo.id}`)
 const correctCount = computed(() => props.demo.blanks.filter(b => checks[b.id] === true).length)
 const wrongCount = computed(() => props.demo.blanks.filter(b => checks[b.id] === false).length)
 const progress = computed(() => Math.round(correctCount.value / props.demo.blanks.length * 100))
 const visibleBlanks = computed(() => wrongOnly.value ? props.demo.blanks.filter(b => checks[b.id] === false) : props.demo.blanks)
 function originalIndex(id) { return props.demo.blanks.findIndex(b => b.id === id) }
 function statusClass(id) { return checks[id] === true ? 'is-correct' : checks[id] === false ? 'is-wrong' : '' }
-function checkBlank(blank) {
-  if (!answers[blank.id]?.trim()) { ElMessage.warning('先填写这一空再检查'); return }
-  checks[blank.id] = isAnswerCorrect(answers[blank.id], blank.accepted, blank.required)
+async function submitBlanks(blanks) {
+  const res = await api.post('/practice/submit-unified', {
+    mode: 'LINKED', subject: props.demo.subject, questionId: props.demo.id,
+    answers: blanks.map(blank => ({ itemId: blank.id, userAnswer: answers[blank.id] || '' }))
+  })
+  for (const detail of res.data.details || []) checks[detail.itemId] = Boolean(detail.correct)
 }
-function checkAll() {
-  if (!props.demo.blanks.some(b => answers[b.id]?.trim())) { ElMessage.warning('至少填写一个空，再检查整题'); return }
-  props.demo.blanks.forEach(blank => { checks[blank.id] = Boolean(answers[blank.id]?.trim()) && isAnswerCorrect(answers[blank.id], blank.accepted, blank.required) })
-  ElMessage.info(`整题检查完成：答对 ${correctCount.value} 空，未填或错误的位置已标出`)
+async function checkBlank(blank) {
+  if (!answers[blank.id]?.trim() || checking[blank.id]) { if (!answers[blank.id]?.trim()) ElMessage.warning('先填写这一空再检查'); return }
+  checking[blank.id] = true
+  try {
+    await submitBlanks([blank])
+    ElMessage.success('本空结果已归入学情')
+  } catch {
+    checks[blank.id] = isAnswerCorrect(answers[blank.id], blank.accepted, blank.required)
+    ElMessage.warning('当前为本地判分，本次结果尚未归档，请稍后重试')
+  } finally { checking[blank.id] = false }
+}
+async function checkAll() {
+  if (!props.demo.blanks.some(b => answers[b.id]?.trim()) || checking.all) { if (!props.demo.blanks.some(b => answers[b.id]?.trim())) ElMessage.warning('至少填写一个空，再检查整题'); return }
+  checking.all = true
+  try {
+    await submitBlanks(props.demo.blanks)
+    ElMessage.success(`整题检查完成：答对 ${correctCount.value} 空，结果已归入学情`)
+  } catch {
+    props.demo.blanks.forEach(blank => { checks[blank.id] = Boolean(answers[blank.id]?.trim()) && isAnswerCorrect(answers[blank.id], blank.accepted, blank.required) })
+    ElMessage.warning('当前为本地判分，本次结果尚未归档，请稍后重试')
+  } finally { checking.all = false }
 }
 function saveProgress() { try { localStorage.setItem(storageKey.value, JSON.stringify({ answers, checks, startedAt: startedAt.value })) } catch { /* 存储不可用时仍可练习 */ } }
 function restoreProgress() {

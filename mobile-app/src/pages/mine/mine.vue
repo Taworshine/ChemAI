@@ -7,7 +7,6 @@
         <view class="p-info">
           <view class="row">
             <text class="p-name">{{ user.realName || '未登录' }}</text>
-            <uni-icons type="edit" size="30" color="rgba(255,255,255,0.85)" />
           </view>
           <text class="p-sub">{{ subject ? subject + '教研组' : '未分配学科' }} · {{ user.role === 'TEACHER' ? '教师' : '学生' }}</text>
         </view>
@@ -119,6 +118,7 @@
 
 <script>
 import { request, setBaseUrl } from '@/utils/request.js'
+import { getUnreadCount } from '@/utils/notifications.js'
 
 const SUBJECT_COLORS = {
   '化学': '#00B578', '数学': '#4A6FA5', '物理': '#7B61C9', '生物': '#3AAE8C',
@@ -154,7 +154,8 @@ export default {
       try {
         const s = await request({ url: '/api/mobile/user/stats' })
         this.stats = { meetings: 0, plans: 0, questions: 0, minutes: 0, ...s }
-      } catch (e) { /* 接口未上线时保持 0 */ }
+      } catch (e) { /* 接口异常时保留最近统计 */ }
+      try { this.unread = await getUnreadCount() } catch (e) { this.unread = 0 }
     },
     editServer() {
       // #ifndef H5

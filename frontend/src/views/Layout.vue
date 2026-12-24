@@ -1,7 +1,7 @@
 <template>
   <el-container class="shell">
     <!-- 侧边栏 -->
-    <el-aside width="216px" class="side">
+    <el-aside width="216px" class="side" :class="{ 'mobile-open': mobileNavOpen }">
       <div class="logo">
         <div class="logo-icon">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
@@ -100,10 +100,12 @@
         </el-tooltip>
       </div>
     </el-aside>
+    <button v-if="mobileNavOpen" type="button" class="nav-overlay" aria-label="关闭导航" @click="mobileNavOpen = false"></button>
 
     <el-container>
       <el-header class="topbar" height="60px">
         <div class="crumb-wrap">
+          <button type="button" class="mobile-nav-button" aria-label="打开主导航" @click="mobileNavOpen = true"><el-icon :size="22"><Menu /></el-icon></button>
           <span class="crumb-root">思维赋能</span>
           <el-icon class="crumb-sep" :size="12"><ArrowRight /></el-icon>
           <span class="crumb">{{ $route.meta.title || '' }}</span>
@@ -120,9 +122,9 @@
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="home">
-                  <el-icon><Monitor /></el-icon>{{ role === 'TEACHER' ? '工作台' : '个人面板' }}
+                  <el-icon><Monitor /></el-icon>{{ role === 'TEACHER' ? '工作台' : role === 'ADMIN' ? '教师管理' : '个人面板' }}
                 </el-dropdown-item>
-                <el-dropdown-item command="profile" v-if="role !== 'TEACHER'">
+                <el-dropdown-item command="profile" v-if="role === 'STUDENT'">
                   <el-icon><User /></el-icon>学情报告
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
@@ -146,19 +148,22 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Monitor, Share, Collection, Notebook, FolderOpened, DataAnalysis, Document, Reading,
-         ChatDotRound, EditPen, User, SwitchButton, ArrowRight, ArrowDown,
+         ChatDotRound, EditPen, User, SwitchButton, ArrowRight, ArrowDown, Menu,
          UploadFilled, Finished, TrendCharts, QuestionFilled } from '@element-plus/icons-vue'
 import api from '../api'
 import QuickSolveAssistant from '../components/QuickSolveAssistant.vue'
 
+const route = useRoute()
 const router = useRouter()
+const mobileNavOpen = ref(false)
 const role = ref(localStorage.getItem('role'))
 const roleLabel = computed(() => role.value === 'TEACHER' ? '教师端' : role.value === 'ADMIN' ? '管理端' : '学生端')
 const homePath = () => role.value === 'TEACHER' ? '/teacher/dashboard' : role.value === 'ADMIN' ? '/admin/users' : '/student/dashboard'
 const realName = ref(localStorage.getItem('realName') || '')
+watch(() => route.path, () => { mobileNavOpen.value = false })
 const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
 /** 下拉分组默认展开 */
 const openeds = [role.value === 'TEACHER' ? 't-res' : 's-study']
@@ -286,11 +291,23 @@ async function logout() {
 }
 .uc-name { font-size: 13px; font-weight: 600; color: var(--ink); }
 .uc-role { font-size: 11px; color: var(--ink-3); }
+.mobile-nav-button, .nav-overlay { display: none; }
 @media (max-width: 720px) { .today { display: none; } .uc-name { display: none; } }
 .content { padding: 22px 26px; overflow-y: auto; }
 @media (max-width: 720px) {
-  /* 小屏优先保证学习内容完整可用，避免固定侧栏挤压练习区。 */
-  .side { display: none; }
+  /* 小屏使用可收起的完整主导航，不再直接隐藏所有功能入口。 */
+  .side {
+    display: flex; position: fixed; inset: 0 auto 0 0; z-index: 1002;
+    width: 216px !important; height: 100vh; transform: translateX(-105%);
+    transition: transform .22s ease; box-shadow: 12px 0 32px rgba(31,48,85,.18);
+  }
+  .side.mobile-open { transform: translateX(0); }
+  .nav-overlay { display: block; position: fixed; inset: 0; z-index: 1001; border: 0; background: rgba(24,34,55,.42); }
+  .mobile-nav-button {
+    display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0;
+    margin-left: -5px; border: 0; border-radius: 10px; background: #eef3ff; color: #416dcc; cursor: pointer;
+  }
+  .crumb-root, .crumb-sep { display: none; }
   .shell > .el-container { width: 100%; min-width: 0; }
   .topbar { padding: 0 14px; }
   .content { padding: 16px 12px 82px; overflow-x: hidden; }

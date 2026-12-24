@@ -214,7 +214,12 @@ public class UnifiedQuestionController {
         result.setDifficulty(difficulty);
         if (mode.equals("NORMAL")) {
             result.setContent(requiredText(String.valueOf(body.getOrDefault("content", "")), "题目", 12000));
-            result.setAnswer(requiredText(String.valueOf(body.getOrDefault("answer", "")), "参考答案", 8000));
+            Object answerValue = body.get("answer");
+            if (answerValue instanceof Map<?, ?>) {
+                result.setAnswer(writeJson(cleanAnswer(readObject(answerValue, "答案内容"))));
+            } else {
+                result.setAnswer(requiredText(String.valueOf(body.getOrDefault("answer", "")), "参考答案", 8000));
+            }
             return result;
         }
 
@@ -309,7 +314,13 @@ public class UnifiedQuestionController {
         result.put("status", statusOf(row.getQuestionType()));
         if (modeOf(row).equals("NORMAL")) {
             result.put("content", row.getContent());
-            result.put("answer", row.getAnswer());
+            String answer = row.getAnswer() == null ? "" : row.getAnswer();
+            if (answer.trim().startsWith("{")) {
+                try { result.put("answer", readStoredObject(answer)); }
+                catch (IllegalStateException ignored) { result.put("answer", answer); }
+            } else {
+                result.put("answer", answer);
+            }
         } else {
             result.put("content", readStoredObject(row.getContent()));
             result.put("answer", readStoredObject(row.getAnswer()));

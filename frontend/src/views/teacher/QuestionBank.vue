@@ -65,7 +65,7 @@
 
         <template v-if="form.mode === 'NORMAL'">
           <el-form-item label="题目" required><el-input v-model="form.content" type="textarea" :rows="4" maxlength="12000" /></el-form-item>
-          <el-form-item label="参考答案" required><el-input v-model="form.answer" type="textarea" :rows="3" maxlength="8000" /></el-form-item>
+          <QuestionAnswerFields :answer="form" />
         </template>
 
         <template v-else>
@@ -105,12 +105,14 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../../api'
 import QuestionAnswerFields from '../../components/teacher/QuestionAnswerFields.vue'
 import { compositeDemos, linkedFillDemo, quickQuestions } from '../../data/quickPracticeDemo'
 
+const route = useRoute()
 const MODE_LABELS = { NORMAL: '普通练习', COMPOSITE: '综合大题', LINKED: '关联填空', QUICK: '快速练习' }
 const STATUS_LABELS = { DRAFT: '草稿', PUBLISHED: '已发布', DISABLED: '已停用' }
 const STATUS_TYPES = { DRAFT: 'info', PUBLISHED: 'success', DISABLED: 'warning' }
@@ -122,7 +124,8 @@ const aiLoading = ref(false)
 const dlgVisible = ref(false)
 const aiVisible = ref(false)
 const editing = ref(null)
-const filters = reactive({ mode: '', status: '', keyword: '' })
+const requestedMode = String(route.query.mode || '')
+const filters = reactive({ mode: MODE_LABELS[requestedMode] ? requestedMode : '', status: '', keyword: '' })
 const form = ref({})
 const aiForm = reactive({ mode: 'NORMAL', conceptName: '', difficulty: '中', count: 3, requirement: '' })
 let itemKey = 0
@@ -154,7 +157,10 @@ function answerForm(value = {}) {
 }
 function toForm(data) {
   const result = { ...baseForm(data.mode), conceptName: data.conceptName, difficulty: data.difficulty }
-  if (data.mode === 'NORMAL') return { ...result, content: data.content, answer: data.answer }
+  if (data.mode === 'NORMAL') {
+    const answer = typeof data.answer === 'string' ? { referenceAnswer: data.answer } : (data.answer || {})
+    return { ...result, content: data.content, ...answerForm(answer) }
+  }
   result.title = data.content.title || ''
   result.material = data.content.material || ''
   result.estimatedMinutes = data.content.estimatedMinutes || 10
@@ -171,7 +177,7 @@ async function openEdit(row) {
 }
 function buildPayload(value) {
   const base = { mode: value.mode, conceptName: value.conceptName, difficulty: value.difficulty }
-  if (value.mode === 'NORMAL') return { ...base, content: value.content, answer: value.answer }
+  if (value.mode === 'NORMAL') return { ...base, content: value.content, answer: answerPayload(value) }
   const content = { title: value.title, material: value.material, estimatedMinutes: value.estimatedMinutes || 10 }
   if (value.mode === 'QUICK') return { ...base, content, answer: answerPayload(value) }
   const collection = value.mode === 'LINKED' ? 'blanks' : 'questions'
@@ -185,7 +191,7 @@ function buildPayload(value) {
 }
 async function save() {
   if (!form.value.conceptName?.trim()) { ElMessage.warning('请填写知识点'); return }
-  if (form.value.mode === 'NORMAL' && (!form.value.content?.trim() || !form.value.answer?.trim())) { ElMessage.warning('请填写题目和参考答案'); return }
+  if (form.value.mode === 'NORMAL' && (!form.value.content?.trim() || !form.value.referenceAnswer?.trim())) { ElMessage.warning('请填写题目和参考答案'); return }
   if (form.value.mode !== 'NORMAL' && !form.value.title?.trim()) { ElMessage.warning('请填写标题或问题'); return }
   if (['COMPOSITE', 'LINKED'].includes(form.value.mode) && form.value.items.some(x => !x.title?.trim() || !x.referenceAnswer?.trim())) { ElMessage.warning('请补全每一项内容和参考答案'); return }
   saving.value = true

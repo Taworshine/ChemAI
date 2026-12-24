@@ -2,7 +2,7 @@
   <section class="demo-wrap">
     <div class="demo-toolbar">
       <el-button text @click="$emit('back')">← 返回练习模式</el-button>
-      <span class="local-badge">综合练习 · 进度仅保存在本机浏览器，不写数据库</span>
+      <span class="local-badge">本机保存进度 · 检查结果自动归入学情</span>
     </div>
 
     <div class="soft-card demo-hero">
@@ -53,7 +53,7 @@
         @input="!wrongOnly && (checks[question.id] = undefined)"
       />
       <div class="question-actions">
-        <el-button type="primary" :disabled="!answers[question.id]?.trim()" @click="checkQuestion(question)">检查本问</el-button>
+        <el-button type="primary" :loading="checking[question.id]" :disabled="!answers[question.id]?.trim() || checking[question.id]" @click="checkQuestion(question)">检查本问</el-button>
         <span v-if="checks[question.id] === true" class="feedback correct">掌握得不错，可以继续下一问。</span>
         <span v-else-if="checks[question.id] === false" class="feedback wrong">还差一步，先点“给我提示”，不必整题重做。</span>
       </div>
@@ -71,13 +71,14 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isAnswerCorrect } from '../../data/quickPracticeDemo'
 import QuickSolvePanel from './QuickSolvePanel.vue'
+import api from '../../api'
 
 const props = defineProps({
   demo: { type: Object, required: true }
 })
 const compositeDemo = props.demo
 defineEmits(['back'])
-const STORAGE_KEY = `chemAI-demo:${compositeDemo.id}`
+const STORAGE_KEY = `chemAI-demo:${localStorage.getItem('userId') || 'guest'}:${compositeDemo.id}`
 
 function loadProgress() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } catch { return {} }
@@ -85,6 +86,7 @@ function loadProgress() {
 const saved = loadProgress()
 const answers = reactive(saved.answers || {})
 const checks = reactive(saved.checks || {})
+const checking = reactive({})
 const startedAt = ref(Number(saved.startedAt) || Date.now())
 const elapsedSeconds = ref(Math.max(0, Math.floor((Date.now() - startedAt.value) / 1000)))
 const wrongOnly = ref(false)
@@ -108,10 +110,21 @@ function statusClass(id) {
   if (checks[id] === false) return 'is-wrong'
   return ''
 }
-function checkQuestion(question) {
-  if (!answers[question.id]?.trim()) { ElMessage.warning('先写下这一问的答案再检查'); return }
-  checks[question.id] = isAnswerCorrect(answers[question.id], question.accepted, question.required)
-  if (checks[question.id]) ElMessage.success(`第 ${originalIndex(question.id) + 1} 问回答正确`)
+async function checkQuestion(question) {
+  if (!answers[question.id]?.trim() || checking[question.id]) { if (!answers[question.id]?.trim()) ElMessage.warning('先写下这一问的答案再检查'); return }
+  checking[question.id] = true
+  const submittedAnswer = answers[question.id]
+  try {
+    const res = await api.post('/practice/submit-unified', {
+      mode: 'COMPOSITE', subject: compositeDemo.subject, questionId: compositeDemo.id,
+      answers: [{ itemId: question.id, userAnswer: submittedAnswer }]
+    })
+    checks[question.id] = Boolean(res.data.details?.[0]?.correct)
+    ElMessage.success(checks[question.id] ? `第 ${originalIndex(question.id) + 1} 问回答正确，结果已归档` : '本问结果已归入学情')
+  } catch {
+    checks[question.id] = isAnswerCorrect(submittedAnswer, question.accepted, question.required)
+    ElMessage.warning('当前为本地判分，本次结果尚未归档，请稍后重试')
+  } finally { checking[question.id] = false }
 }
 function saveProgress() {
   try {

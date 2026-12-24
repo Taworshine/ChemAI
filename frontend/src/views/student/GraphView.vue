@@ -80,13 +80,16 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { Search, Close, ZoomIn, ZoomOut, Aim } from '@element-plus/icons-vue'
 import api from '../../api'
 import { COLORS, TYPE_NAMES, REL_NAMES, FIELD_NAMES, nodeLabel,
          toG6Data, filterBySubject, createGraph,
          computeVisible, expandPathTo, FORCE_LAYOUT, ONTO_LEGEND } from '../../utils/graphRender'
 
+const route = useRoute()
 const container = ref(null)
 const subjects = ref([])
 const subject = ref('')
@@ -292,6 +295,17 @@ onMounted(async () => {
     onNodeClick: (model) => { current.value = model; fetchProvenance(model); toggleExpand(model) }
   })
   render()
+  const requestedConcept = String(route.query.concept || '').trim()
+  if (requestedConcept) {
+    keyword.value = requestedConcept
+    await nextTick()
+    clearTimeout(searchTimer)
+    await runSearch()
+    const target = allNodes.find(n => nodeLabel(n) === requestedConcept && matched.has(n.id))
+      || allNodes.find(n => matched.has(n.id))
+    if (target) window.setTimeout(() => focusNode(target.id), 350)
+    else ElMessage.warning(`图谱中暂未找到“${requestedConcept}”，可尝试更短的关键词`)
+  }
   window.addEventListener('resize', resize)
 })
 

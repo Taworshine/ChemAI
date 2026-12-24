@@ -12,6 +12,14 @@ spring:
     username: root
     password: psxngS4
     driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 2s
+      timeout: 3s
   neo4j:
     uri: bolt://localhost:7687
     authentication:

@@ -44,7 +44,7 @@
           <div class="q-item" @click="$router.push('/teacher/question')">
             <el-icon :size="20"><Notebook /></el-icon><span>录入题库</span>
           </div>
-          <div class="q-item" @click="$router.push('/teacher/document')">
+          <div class="q-item" @click="$router.push('/teacher/extract')">
             <el-icon :size="20"><UploadFilled /></el-icon><span>上传教案</span>
           </div>
         </div>
@@ -86,7 +86,7 @@ onMounted(async () => {
     graphNodes: graph.data.nodes.length,
     documents: docs.data.length,
     questions: questions.data.length,
-    practices: practice.data.recent.length
+    practices: practice.data.total ?? practice.data.recent.length
   }
   subjectAvg.value = practice.data.bySubject
   recent.value = practice.data.recent

@@ -95,9 +95,17 @@ function startRetry() {
   errorMessage.value = ''
   nextTick(() => retryInput.value?.focus())
 }
-function checkRetry() {
+async function checkRetry() {
   if (!retryAnswer.value.trim()) return
-  retryState.value = normalize(retryAnswer.value) === normalize(props.detail.rightAnswer) ? 'correct' : 'wrong'
+  try {
+    const res = await request({
+      question: props.detail.content, studentAnswer: retryAnswer.value,
+      referenceAnswer: props.detail.rightAnswer, quickSolution: '', mode: 'check'
+    })
+    retryState.value = /判定[：:]\s*回答正确/.test(res.content) ? 'correct' : 'wrong'
+  } catch {
+    retryState.value = normalize(retryAnswer.value) === normalize(props.detail.rightAnswer) ? 'correct' : 'wrong'
+  }
   if (retryState.value === 'correct') ElMessage.success('原题重练正确')
 }
 
@@ -178,10 +186,11 @@ async function checkSimilar() {
     similarCheck.value = { correct, feedback }
     if (correct) ElMessage.success('同类题已通过，补救完成')
   } catch {
-    const correct = normalize(similarAnswer.value) === normalize(similar.value.answer)
+    // AI 不可用时不把开放题参考答案当作唯一字符串强制判分。
+    analysisVisible.value = true
     similarCheck.value = {
-      correct,
-      feedback: correct ? '本地核对一致，同类题补救完成。' : '答案还未覆盖关键点，请查看解析后再调整。'
+      correct: false,
+      feedback: 'AI 判分暂时不可用，请对照参考答案与解析自评；本次不计为自动通过。'
     }
   } finally { checkLoading.value = false }
 }
