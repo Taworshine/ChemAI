@@ -78,8 +78,8 @@ import { getBaseUrl } from '@/utils/request.js'
 
 const DOC_TYPES = [
   { label: '课件', value: 'COURSEWARE' },
-  // 后端与教师端使用 A 表示教案；避免 LESSON_PLAN 超出旧数据库 doc_type 字段长度。
-  { label: '教案', value: 'A' },
+  // edu_document.doc_type 使用独立枚举值，避免与课件混淆。
+  { label: '教案', value: 'LESSON_PLAN' },
   { label: '试卷', value: 'EXAM' },
   { label: '错题本', value: 'ERROR_BOOK' }
 ]
@@ -95,7 +95,7 @@ export default {
       DOC_TYPES,
       file: null,
       title: '',
-      docType: 'A',
+      docType: 'LESSON_PLAN',
       subject: '',
       uploading: false,
       progress: 0,
