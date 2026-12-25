@@ -90,7 +90,7 @@ const SUBJECT_COLORS = {
   '化学': '#00B578', '数学': '#4A6FA5', '物理': '#7B61C9', '生物': '#3AAE8C',
   '语文': '#D97706', '英语': '#4E8BD8', '历史': '#B4534E', '地理': '#2E9E97', '政治': '#8C5E3C'
 }
-const TYPE_NAMES = { COURSEWARE: '课件', LESSON_PLAN: '教案', EXAM: '试卷', ERROR_BOOK: '错题本' }
+const TYPE_NAMES = { COURSEWARE: '课件', A: '教案', LESSON_PLAN: '教案', EXAM: '试卷', ERROR_BOOK: '错题本' }
 
 export default {
   data() { return { loading: true, list: [], showSheet: false } },

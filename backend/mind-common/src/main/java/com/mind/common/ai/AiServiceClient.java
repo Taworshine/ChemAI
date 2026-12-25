@@ -51,10 +51,38 @@ public class AiServiceClient {
     }
 
     /**
+     * PDF/Word 在前后端分容器部署时，Python 无法读取 Java 容器的本地路径。
+     * 没有现成文本时改为直接上传文件流，不再依赖两边共享磁盘路径。
+     */
+    private Map<String, Object> postFileForMap(Long docId, String docType, String filePath) {
+        org.springframework.util.MultiValueMap<String, Object> req = new org.springframework.util.LinkedMultiValueMap<>();
+        req.add("doc_id", String.valueOf(docId));
+        req.add("doc_type", docType == null ? "A" : docType);
+        req.add("file", new org.springframework.core.io.FileSystemResource(filePath));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        String body = restTemplate.postForObject(baseUrl + "/api/extract/file",
+                new HttpEntity<>(req, headers), String.class);
+        try {
+            JsonNode node = objectMapper.readTree(body);
+            if (node.has("ok") && !node.get("ok").asBoolean()) {
+                throw new RuntimeException("AI 服务返回错误: " + body);
+            }
+            return objectMapper.convertValue(node, Map.class);
+        } catch (Exception e) {
+            throw new RuntimeException("AI 服务响应解析失败: " + body, e);
+        }
+    }
+
+    /**
      * 按文档类型抽取（A=教案 B=讲义 C=纯知识点），输出带 confidence/quote 的结构化结果
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> extract(Long docId, String docType, String filePath, String text) {
+        if ((text == null || text.isBlank()) && filePath != null
+                && java.nio.file.Files.isRegularFile(java.nio.file.Path.of(filePath))) {
+            return postFileForMap(docId, docType, filePath);
+        }
         Map<String, Object> req = new HashMap<>();
         req.put("doc_id", docId);
         req.put("doc_type", docType == null ? "A" : docType);

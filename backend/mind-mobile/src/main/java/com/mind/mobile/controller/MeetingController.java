@@ -12,6 +12,8 @@ import com.mind.system.entity.ClassRoom;
 import com.mind.system.entity.SysUser;
 import com.mind.system.mapper.UserMapper;
 import com.mind.system.service.TeacherClassService;
+import com.mind.mobile.service.MobileSummaryService;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -26,13 +28,16 @@ public class MeetingController {
     private final MobileMeetingMemberMapper memberMapper;
     private final UserMapper userMapper;
     private final TeacherClassService teacherClassService;
+    private final MobileSummaryService summaryService;
 
     public MeetingController(MobileMeetingMapper meetingMapper, MobileMeetingMemberMapper memberMapper,
-                             UserMapper userMapper, TeacherClassService teacherClassService) {
+                             UserMapper userMapper, TeacherClassService teacherClassService,
+                             MobileSummaryService summaryService) {
         this.meetingMapper = meetingMapper;
         this.memberMapper = memberMapper;
         this.userMapper = userMapper;
         this.teacherClassService = teacherClassService;
+        this.summaryService = summaryService;
     }
 
     @GetMapping("/options")
@@ -140,12 +145,16 @@ public class MeetingController {
     }
 
     @PostMapping("/{id}/control")
+    @Transactional
     public Result<Void> control(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         MobileMeeting meeting = checkHost(id);
         String action = String.valueOf(body.get("action"));
         switch (action) {
             case "start" -> { meeting.setStatus(1); meeting.setStartTime(LocalDateTime.now()); }
             case "close" -> {
+                if (meeting.getStatus() != null && meeting.getStatus() == 2) {
+                    return Result.error(400, "会议已结束，请勿重复操作");
+                }
                 meeting.setStatus(2); meeting.setEndTime(LocalDateTime.now());
                 memberMapper.update(null, new UpdateWrapper<MobileMeetingMember>().eq("meeting_id", id).set("online", 0));
             }
@@ -155,6 +164,8 @@ public class MeetingController {
             default -> { return Result.error(400, "不支持的操作：" + action); }
         }
         meetingMapper.updateById(meeting);
+        // 结束会议与纪要落库处于同一事务，避免会议已结束但纪要缺失。
+        if ("close".equals(action)) summaryService.generate(id);
         return Result.ok();
     }
 
